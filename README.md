@@ -115,7 +115,7 @@ You can run `python -m phonoscape --help` to see the full list of command-line a
   - `--sex SEX` (MVIEW `SEX`): the subject's sex. `M` for male; `F` for female. This can be later customized in the 'Configure spectral analysis' dialog, but it affects the default LPC degree. Default is `M`.
   - `--spect-lim HZ` (MVIEW `SPECLIM`): frequency upper limit (Hz) for spectrogram display. This affects the visualization of the spectrograms but does not affect the underlying spectral analysis. Default is the Nyquist frequency.
   - `--lproc PROC` (MVIEW `LPROC`): specifies the label procedure to use. If unspecified, then the default label procedure `phonoscape.lproc.lp_default` is used. If specified, it must be either a Python module specifier (qualified name based on `sys.path`) or a path (ending in `.py`, resolved relative to CWD) to a module starting with `lp_`. See [labeling procedures](#labeling-procedures) for more details.
-  - `--dproc PROC` (MVIEW `DPROC`): specifies the data procedure to use. Its handling is like `--lproc`, except the module must start with `dp_`, and there is no default. See [data procedures](#data-procedures) for more details.
+  - `--dproc PROC [ARG ...]` (MVIEW `DPROC`): specifies a data procedure and optional positional arguments. Its handling is like `--lproc`, except the module must start with `dp_`, and there is no default. Arguments that parse as finite integers or floating-point numbers are passed as numbers; all others, including `nan` and infinities, are passed as strings. Repeat the option to run multiple procedures in order. See [data procedures](#data-procedures) for more details.
   - `--pproc PROC` (MVIEW `PPROC`): specifies the plotting procedure to use. Its handling is like `--lproc`, except the module must start with `pp_`, and there is no default. See [plotting procedures](#plotting-procedures) for more details.
 
 Note that the framing and audio trajectory discovery is slightly different from MVIEW's; for one, we never special-case the very first trajectory, other than as a default. If you specify another trajectory to use, the first track is just like any other one for audio playback, framing, etc.
@@ -412,7 +412,7 @@ The cursor/head/tail inputs have been moved to the [navbar](#navbar).
 
 ## External procedures
 
-There are three types of external procedures: data procedures (DP), plotting procedures (PP), and labeling procedures (LP). They must be defined in files called `dp_<name>.py`, `pp_<name>.py`, and `lp_<name>.py`, respectively. Each module is only imported once for the lifetime of the application. Each module defines a single class that implements the corresponding protocol, with the name that's `<name>` converted to PascalCase (e.g., `dp_EstTV` → `EstTVDP`, `pp_movie` → `MoviePP`, `lp_find_gest` → `FindGestLP`). The class is instantiated once per variable window.
+There are three types of external procedures: data procedures (DP), plotting procedures (PP), and labeling procedures (LP). They must be defined in files called `dp_<name>.py`, `pp_<name>.py`, and `lp_<name>.py`, respectively. Each module is only imported once for the lifetime of the application. Each module defines a single class that implements the corresponding protocol, with the name that's `<name>` converted to PascalCase (e.g., `dp_EstTV` → `EstTVDP`, `pp_movie` → `MoviePP`, `lp_find_gest` → `FindGestLP`). The CLI constructs DPROC instances once per application and resolves LPROC/PPROC names to constructors. When a variable window is initialized, each DPROC instance processes that variable exactly once and the window constructs its own LPROC/PPROC with its window state.
 
 ### Data procedures
 
@@ -439,7 +439,41 @@ The following built-in data procedures are provided, and can be imported directl
 A custom data procedure can be defined by creating a new class that inherits from `DataProcedure`. The class must implement the following protocol (which, again, should be defined in a file `dp_my_example.py`):
 
 ```py
-TODO
+from typing import Unpack
+
+from phonoscape.dproc.protocol import DataProcedure, DProcArgs
+from phonoscape.state import DatasetVariable, Trajectory
+
+
+class MyExampleDP(DataProcedure):
+    name = "My data procedure"
+
+    def __init__(self, output_name: str = "COPY") -> None:
+        self.output_name = output_name
+
+    def process(
+        self,
+        data: DatasetVariable,
+        **kwargs: Unpack[DProcArgs],
+    ) -> None:
+        source = data.trajectories["TT"]
+        data.trajectories[self.output_name] = Trajectory(
+            name=self.output_name,
+            kind="scalar",
+            sample_rate_hz=source.sample_rate_hz,
+            n_samples=source.n_samples,
+            color=None,
+            data=source.data[:, 0].copy(),
+            angles=None,
+        )
+```
+
+The procedure receives the current variable explicitly and may mutate existing trajectories or add/remove trajectories. `kwargs` contains the palate trace, pharynx trace, and a read-only sequence of labels. Unmodeled fields from the original MATLAB trajectory struct are available in `trajectory.metadata`. DPROCs cannot produce labels; labels are managed separately by LPROCs. Under the current loading policy, the label sequence passed to a DPROC is empty.
+
+On the command line, constructor arguments follow their procedure name. For example, this passes `"TT"`, `"TD"`, and the number `5` to the first procedure, then runs a second procedure without arguments:
+
+```bash
+phonoscape data.mat --dproc dp_velocity TT TD 5 --dproc dp_flip
 ```
 
 ### Plotting procedures
@@ -551,7 +585,22 @@ phonoscape(
 )
 ```
 
-Specially, in the programmatic API, `lproc`, `dproc`, and `pproc` can also be specified as a class directly.
+The only difference is procedure loading. The programmatic API accepts a `LabelProcedure` constructor and already-instantiated `DataProcedure` and `PlottingProcedure` objects. String procedure specifiers are CLI-only. For example:
+
+```py
+from phonoscape import phonoscape
+from phonoscape.dproc.dp_formants import FormantsDP
+from phonoscape.lproc.lp_find_gest import FindGestLP
+
+phonoscape(
+    "./test_data/S02_data.mat",
+    "*",
+    palate="S02_pal",
+    temporal_display=["AUDIO_SPECT", "TDx", "vTDx", "TDz", "vTDz"],
+    dproc=[FormantsDP()],
+    lproc=FindGestLP,
+)
+```
 
 ## Distribution
 

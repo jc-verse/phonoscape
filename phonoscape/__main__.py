@@ -1,14 +1,46 @@
-from typing import cast
+from typing import cast, Any
 import argparse
 from importlib.metadata import version, PackageNotFoundError
+from math import isfinite
 
 from . import phonoscape
+from .data.parse import import_proc_ctor
+from .dproc.protocol import DataProcedure
+from .lproc.protocol import LabelProcedure
+from .pproc.protocol import PlottingProcedure
+
 
 def get_version() -> str:
     try:
         return version("phonoscape")
     except PackageNotFoundError:
         return "unknown"
+
+
+def parse_dproc_arg(value: str) -> str | int | float:
+    try:
+        return int(value)
+    except ValueError:
+        try:
+            number = float(value)
+        except ValueError:
+            return value
+        return number if isfinite(number) else value
+
+
+def instantiate_dproc(procedure_name: str, *args: Any) -> DataProcedure:
+    ctor: type[DataProcedure] = import_proc_ctor(procedure_name, "dp")
+    return ctor(*args)
+
+
+def load_lproc_ctor(procedure_name: str) -> type[LabelProcedure]:
+    ctor: type[LabelProcedure] = import_proc_ctor(procedure_name, "lp")
+    return ctor
+
+
+def load_pproc_ctor(procedure_name: str) -> type[PlottingProcedure]:
+    ctor: type[PlottingProcedure] = import_proc_ctor(procedure_name, "pp")
+    return ctor
 
 
 def main():
@@ -36,7 +68,7 @@ def main():
 
     parser = argparse.ArgumentParser(
         prog="phonoscape",
-        description="PhonoScape: Visualize acoustics & articulatory data."
+        description="PhonoScape: Visualize acoustics & articulatory data.",
     )
     parser.add_argument("file", type=str, help="Path to the .mat file to visualize.")
     parser.add_argument(
@@ -142,8 +174,10 @@ def main():
     parser.add_argument(
         "--dproc",
         type=str,
-        metavar="PROC",
-        help="Data procedure to use (default: none).",
+        nargs="+",
+        action="append",
+        metavar=("PROC", "ARG"),
+        help="Data procedure and constructor arguments. Finite numeric arguments are converted to numbers; other arguments remain strings. Repeat the option to run multiple procedures in order (default: none).",
     )
     parser.add_argument(
         "--pproc",
@@ -152,7 +186,9 @@ def main():
         help="Plotting procedure to use (default: none).",
     )
 
-    parser.add_argument("--version", action="version", version=f"%(prog)s {get_version()}")
+    parser.add_argument(
+        "--version", action="version", version=f"%(prog)s {get_version()}"
+    )
     args = parser.parse_args()
 
     phonoscape(
@@ -176,9 +212,19 @@ def main():
         tail=args.tail,
         sex=args.sex,
         spect_lim=args.spect_lim,
-        lproc=args.lproc,
-        dproc=args.dproc,
-        pproc=args.pproc,
+        lproc=None if args.lproc is None else load_lproc_ctor(args.lproc),
+        dproc=(
+            None
+            if args.dproc is None
+            else [
+                instantiate_dproc(
+                    procedure_and_args[0],
+                    *map(parse_dproc_arg, procedure_and_args[1:]),
+                )
+                for procedure_and_args in args.dproc
+            ]
+        ),
+        pproc=None if args.pproc is None else load_pproc_ctor(args.pproc),
     )
 
 

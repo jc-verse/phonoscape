@@ -4,11 +4,13 @@ from importlib.util import spec_from_file_location, module_from_spec
 import sys
 import re
 from fnmatch import fnmatch
+from collections.abc import Sequence
 from typing import TypedDict, Literal, TypeVar, cast, Any
 
 import numpy as np
 import matplotlib.pyplot as plt
 from scipy.io import loadmat
+from numpy.typing import NDArray
 
 from ..state import (
     DatasetVariable,
@@ -19,6 +21,7 @@ from ..state import (
     SpatialTrajDisplay,
     Color,
     AppConfig,
+    Label,
     get_component_names,
 )
 from ..dproc.protocol import DataProcedure
@@ -41,9 +44,9 @@ class CmdArgs(TypedDict, total=False):
     tail: float | None
     sex: Literal["M", "F"] | None
     spect_lim: float | None
-    lproc: str | type[LabelProcedure] | None
-    dproc: str | type[DataProcedure] | None
-    pproc: str | type[PlottingProcedure] | None
+    lproc: type[LabelProcedure] | None
+    dproc: Sequence[DataProcedure] | None
+    pproc: type[PlottingProcedure] | None
 
 
 def get_optional(arr: np.ndarray, name: str) -> np.ndarray | list[None]:
@@ -83,13 +86,26 @@ def load_variables(
     for k, v in data.items():
         trajectories: dict[str, Trajectory] = {}
         estimated_durations = []
-        for name, srate, signal, color, nComps, angles in zip(
-            v["NAME"],
-            v["SRATE"],
-            v["SIGNAL"],
-            get_optional(v, "COLOR"),
-            get_optional(v, "NCOMPS"),
-            get_optional(v, "ANGLES"),
+        known_fields = {
+            "NAME",
+            "SRATE",
+            "SIGNAL",
+            "COLOR",
+            "NCOMPS",
+            "ANGLES",
+            # Labels are managed by LPROCs and are intentionally not imported
+            # as part of a dataset or exposed to DPROCs as metadata.
+            "LABELS",
+        }
+        for trajectory_index, (name, srate, signal, color, nComps, angles) in enumerate(
+            zip(
+                v["NAME"],
+                v["SRATE"],
+                v["SIGNAL"],
+                get_optional(v, "COLOR"),
+                get_optional(v, "NCOMPS"),
+                get_optional(v, "ANGLES"),
+            )
         ):
             name = normalize_traj_name(name)
             if signal.ndim == 0 or signal.ndim > 2:
@@ -99,9 +115,10 @@ def load_variables(
             kind = (
                 "spatial" if signal.ndim == 2 else "scalar" if srate < 5000 else "audio"
             )
+            source_signal = signal
             if nComps is None:
                 nComps = comps or (
-                    list(range(max(3, signal.shape[1]))) if signal.ndim == 2 else [0]
+                    list(range(min(3, signal.shape[1]))) if signal.ndim == 2 else [0]
                 )
             if np.isscalar(nComps):
                 nComps = list(range(int(nComps)))
@@ -118,10 +135,10 @@ def load_variables(
                     raise ValueError(
                         f"NCOMPS {nComps} must specify 2 or 3 dimensions for spatial trajectory"
                     )
-                signal = signal[:, nComps]
-                remaining_comps = set(range(signal.shape[1])) - set(nComps)
+                remaining_comps = set(range(source_signal.shape[1])) - set(nComps)
+                signal = source_signal[:, nComps]
                 if angles is None and remaining_comps:
-                    angles = signal[:, list(remaining_comps)]
+                    angles = source_signal[:, sorted(remaining_comps)]
             trajectories[name] = Trajectory(
                 name=name,
                 kind=kind,
@@ -134,6 +151,11 @@ def load_variables(
                 ),
                 data=signal,
                 angles=angles,
+                metadata={
+                    field_name: v[field_name][trajectory_index]
+                    for field_name in (v.dtype.names or ())
+                    if field_name not in known_fields
+                },
             )
             estimated_durations.append(signal.shape[0] / float(srate))
         seen_dimensions.add(
@@ -244,7 +266,7 @@ def normalize_args(
     other_data: dict[str, Any],
     dimensions: Literal[2, 3],
 ):
-    first_variable = next(iter(data.values()))
+    first_variable_name, first_variable = next(iter(data.items()))
 
     comps = args.get("comps")
     # Assume it's somewhat valid, because if it's not, the error should have
@@ -325,6 +347,18 @@ def normalize_args(
         elif pharynx_trace.shape[1] > dimensions:
             pharynx_trace = pharynx_trace[:, :dimensions]
         del other_data[pharynx_variable]
+
+    dprocs = tuple(args.get("dproc") or ())
+    run_data_procedures(
+        first_variable,
+        palate_trace,
+        pharynx_trace,
+        dprocs,
+    )
+
+    # DPROCs can add trajectories, so defaults and validation below must use
+    # the processed first variable rather than the pre-DPROC shape.
+    first_variable = next(iter(data.values()))
 
     spline_trajs = args.get("spline")
     if spline_trajs is None:
@@ -451,6 +485,8 @@ def normalize_args(
         ),
         spatial_exclude=spatial_exclude,
         dimensions=dimensions,
+        dprocs=dprocs,
+        dproc_processed_variables={first_variable_name},
         is_female=(args.get("sex") == "F"),
         spectral_display_cutoff_hz=args.get("spect_lim") or 11025.0,
     )
@@ -475,6 +511,50 @@ def normalize_args(
     return config, temporal_disp_specs, colors
 
 
+def run_data_procedures(
+    variable: DatasetVariable,
+    palate_trace: NDArray[np.float64] | None,
+    pharynx_trace: NDArray[np.float64] | None,
+    procedures: Sequence[DataProcedure] | None,
+    labels: Sequence[Label] = (),
+) -> None:
+    """Run the application DPROC instances on one variable."""
+    if not procedures:
+        return
+
+    for procedure in procedures:
+        result = procedure.process(
+            variable,
+            palate_trace=palate_trace,
+            pharynx_trace=pharynx_trace,
+            labels=labels,
+        )
+        if result is not None:
+            raise TypeError(
+                f"Data procedure {type(procedure).__name__}.process() must return "
+                f"None, not {type(result).__name__}"
+            )
+    if variable.trajectories:
+        variable.duration_s = min(
+            trajectory.n_samples / trajectory.sample_rate_hz
+            for trajectory in variable.trajectories.values()
+        )
+
+
+def ensure_data_procedures(config: AppConfig, variable_name: str) -> None:
+    """Preprocess a variable once, immediately before its window opens."""
+
+    if variable_name in config.dproc_processed_variables:
+        return
+    run_data_procedures(
+        config.data[variable_name],
+        config.palate_trace,
+        config.pharynx_trace,
+        config.dprocs,
+    )
+    config.dproc_processed_variables.add(variable_name)
+
+
 T = TypeVar("T")
 
 
@@ -482,7 +562,7 @@ def import_proc_ctor(mod: str | Path, prefix: str) -> type[T]:
     if isinstance(mod, Path) or mod.endswith(".py"):
         abs_path = Path(mod).resolve()
         if not abs_path.exists():
-            raise FileNotFoundError(f"Label procedure file not found: {mod}")
+            raise FileNotFoundError(f"Procedure file not found: {mod}")
         mod_name = abs_path.stem
         spec = spec_from_file_location(mod_name, abs_path)
         if spec is None or spec.loader is None:
@@ -495,7 +575,7 @@ def import_proc_ctor(mod: str | Path, prefix: str) -> type[T]:
         _, mod_name = mod.rsplit(".", 1)
         if not mod_name.startswith(f"{prefix}_"):
             raise ValueError(
-                f"Label procedure name must start with '{prefix}_', but got {mod_name!r}"
+                f"Procedure name must start with '{prefix}_', but got {mod_name!r}"
             )
     proc_ctor_name = (
         "".join(part.capitalize() for part in mod_name[len(prefix) + 1 :].split("_"))

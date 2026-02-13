@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import IntFlag, Enum, auto
 from pathlib import Path
 from typing import Any, Literal, TypeAlias, cast, TYPE_CHECKING
@@ -46,6 +46,8 @@ class AppConfig:
     )
     spatial_exclude: list[str]
     dimensions: Literal[2, 3]
+    dprocs: tuple[DataProcedure, ...] = ()
+    dproc_processed_variables: set[str] = field(default_factory=set)
 
     # Movement
     nudge_step_ms: float = 5.0
@@ -123,6 +125,8 @@ class Trajectory:
     color: Color | None
     data: NDArray[np.float64]
     angles: NDArray[np.float64] | None
+    # Unmodeled fields from the source struct, available to DPROCs.
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -172,7 +176,6 @@ class WindowState:
     custom: dict[str, tuple[str, Any]]
     labels: list[Label]
     lproc: LabelProcedure
-    dproc: DataProcedure | None
     pproc: PlottingProcedure | None
     selected_variable: str
     temporal_disp_specs: list[TrajDisplay]
