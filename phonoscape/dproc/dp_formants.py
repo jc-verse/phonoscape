@@ -1,0 +1,16 @@
+from typing import Unpack
+
+from .protocol import DProcArgs, DataProcedure
+from ..state import DatasetVariable
+
+
+class FormantsDP(DataProcedure):
+    name = "Formants"
+
+    def __init__(self) -> None:
+        raise NotImplementedError(
+            "Formant estimation is not part of the DPROC port; it requires an auxiliary formant-tracking implementation"
+        )
+
+    def process(self, data: DatasetVariable, **kwargs: Unpack[DProcArgs]) -> None:
+        raise AssertionError("FormantsDP cannot be instantiated")

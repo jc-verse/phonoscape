@@ -1,0 +1,16 @@
+from typing import Unpack
+
+from .protocol import DProcArgs, DataProcedure
+from ..state import DatasetVariable
+
+
+class FALabelsDP(DataProcedure):
+    name = "Forced-alignment labels"
+
+    def __init__(self, tier: str = "WORDS") -> None:
+        raise NotImplementedError(
+            "FAlabels cannot be represented as a DPROC because datasets and DPROC return values intentionally do not carry labels"
+        )
+
+    def process(self, data: DatasetVariable, **kwargs: Unpack[DProcArgs]) -> None:
+        raise AssertionError("FALabelsDP cannot be instantiated")

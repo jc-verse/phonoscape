@@ -412,29 +412,30 @@ The cursor/head/tail inputs have been moved to the [navbar](#navbar).
 
 ## External procedures
 
-There are three types of external procedures: data procedures (DP), plotting procedures (PP), and labeling procedures (LP). They must be defined in files called `dp_<name>.py`, `pp_<name>.py`, and `lp_<name>.py`, respectively. Each module is only imported once for the lifetime of the application. Each module defines a single class that implements the corresponding protocol, with the name that's `<name>` converted to PascalCase (e.g., `dp_EstTV` → `EstTVDP`, `pp_movie` → `MoviePP`, `lp_find_gest` → `FindGestLP`). The CLI constructs DPROC instances once per application and resolves LPROC/PPROC names to constructors. When a variable window is initialized, each DPROC instance processes that variable exactly once and the window constructs its own LPROC/PPROC with its window state.
+There are three types of external procedures: data procedures (DP), plotting procedures (PP), and labeling procedures (LP). They must be defined in files called `dp_<name>.py`, `pp_<name>.py`, and `lp_<name>.py`, respectively. Each module is only imported once for the lifetime of the application. Each module defines a single class that implements the corresponding protocol, with the name that's `<name>` converted to PascalCase (e.g., `dp_est_TV` → `EstTVDP`, `pp_movie` → `MoviePP`, `lp_find_gest` → `FindGestLP`). The CLI constructs DPROC instances once per application and resolves LPROC/PPROC names to constructors. When a variable window is initialized, each DPROC instance processes that variable exactly once and the window constructs its own LPROC/PPROC with its window state.
 
 ### Data procedures
 
 The following built-in data procedures are provided, and can be imported directly by using `--dproc phonoscape.dproc.dp_<name>`:
 
-- `dp_AggVel`
-- `dp_AZEL`
-- `dp_EstTV`
-- `dp_F0`
-- `dp_FAlabels`
+- `dp_agg_vel`
+- `dp_az_el`
+- `dp_est_TV` (TODO)
+- `dp_F0` (TODO)
+- `dp_FA_labels` (TODO)
 - `dp_flip`
-- `dp_formants`
-- `dp_JawAngle`
-- `dp_LipAperture`
-- `dp_LP`
-- `dp_PalDist`
+- `dp_formants` (TODO)
+- `dp_jaw_angle`
+- `dp_lip_aperture`
+- `dp_pal_dist`
 - `dp_PCA`
-- `dp_SubtractJaw`
-- `dp_TongArea`
-- `dp_TongVel`
+- `dp_subtract_jaw`
+- `dp_tong_area`
+- `dp_tong_vel`
 - `dp_traj`
 - `dp_vel`
+
+`dp_est_TV`, `dp_F0`, and `dp_formants` are compatibility placeholders because their MATLAB implementations delegate to substantial external estimators that are not included here. `dp_FA_labels` is also a compatibility placeholder because PhonoScape intentionally does not allow datasets or DPROC results to carry labels. Constructing any of these placeholders raises `NotImplementedError` with the reason.
 
 A custom data procedure can be defined by creating a new class that inherits from `DataProcedure`. The class must implement the following protocol (which, again, should be defined in a file `dp_my_example.py`):
 
@@ -473,7 +474,7 @@ The procedure receives the current variable explicitly and may mutate existing t
 On the command line, constructor arguments follow their procedure name. For example, this passes `"TT"`, `"TD"`, and the number `5` to the first procedure, then runs a second procedure without arguments:
 
 ```bash
-phonoscape data.mat --dproc dp_velocity TT TD 5 --dproc dp_flip
+phonoscape data.mat --dproc dp_vel TT TD 5 --dproc dp_flip
 ```
 
 ### Plotting procedures

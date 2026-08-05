@@ -578,7 +578,10 @@ def import_proc_ctor(mod: str | Path, prefix: str) -> type[T]:
                 f"Procedure name must start with '{prefix}_', but got {mod_name!r}"
             )
     proc_ctor_name = (
-        "".join(part.capitalize() for part in mod_name[len(prefix) + 1 :].split("_"))
+        "".join(
+            part[:1].upper() + part[1:]
+            for part in mod_name[len(prefix) + 1 :].split("_")
+        )
         + prefix.upper()
     )
     proc_ctor = cast(type[T], getattr(proc_ctor_module, proc_ctor_name))
