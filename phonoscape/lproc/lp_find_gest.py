@@ -12,8 +12,8 @@ from phonoscape.state import Label, SpatialTrajDisplay, ScalarTrajDisplay
 from phonoscape.lproc.protocol import LabelProcedure, LabelUpdateResult
 
 if TYPE_CHECKING:
-    from ..state import Color, TrajDisplay, Trajectory
-    from .protocol import LabelPlotContext, LPWindowState
+    from phonoscape.state import Color, TrajDisplay, Trajectory
+    from phonoscape.lproc.protocol import LabelPlotContext, LPWindowState
 
 
 SOURCE_ID = "LP_FINDGEST"

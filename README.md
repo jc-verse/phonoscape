@@ -2,7 +2,9 @@
 
 Visualize acoustics & articulatory data.
 
-Python port of MVIEW.
+Python port of MVIEW by Mark Tiede (2005).
+
+Tiede, M. (2005). MVIEW: software for visualization and analysis of concurrently recorded movement data. _New Haven, CT: Haskins Laboratories_.
 
 ## Quick start
 

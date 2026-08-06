@@ -1,5 +1,6 @@
 [project]
 name = "phonoscape"
+description = "Visualize acoustics & articulatory data."
 version = "0.1.7"
 readme = "README.md"
 requires-python = ">=3.14"
