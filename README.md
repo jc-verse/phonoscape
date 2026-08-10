@@ -221,6 +221,7 @@ The following optional fields may be provided for each trajectory struct:
   - **Pre-emphasis** (default: 0.98): If the **(Adaptive)** checkbox is checked, then the pre-emphasis coefficient is automatically determined by the signal (by computing the lag-1 autocorrelation). Otherwise, the specified coefficient is used (which should be between 0 and 1). Affects cursor spectrum only (TODO: this way is for MVIEW compatibility; `SPECT` uses hard-coded first-difference. I think this config should apply there too.)
   - **Subject gender** (default: `--sex` [argument](#command-line-arguments)): Affects F0 heuristics.
   - **Spectrogram** (default: wide): Acts as a multiplier for **Averaging window** (and affects `SPECT` only). **Wide** = 1, **Mid 1** = 2, **Mid 2** = 3, **Narrow** = 4. The longer the window, the better the frequency resolution but poorer the temporal resolution.
+- **Data procedures**: **Configure...** opens the ordered application DPROC list. Procedures can be appended from `dp_*.py` files, deleted, or moved up and down; they execute from top to bottom. **Clear** removes the full list. Applying either action reloads the matching variables from the original `.mat` file, invalidates the processing cache, reprocesses open variables, and rebuilds their data-dependent views. Runtime DPROC switching is a PhonoScape extension; MVIEW only accepts DPROCs during window initialization.
 
 ### View menu
 
@@ -415,6 +416,8 @@ The cursor/head/tail inputs have been moved to the [navbar](#navbar).
 ## External procedures
 
 There are three types of external procedures: data procedures (DP), plotting procedures (PP), and labeling procedures (LP). They must be defined in files called `dp_<name>.py`, `pp_<name>.py`, and `lp_<name>.py`, respectively. Each module is only imported once for the lifetime of the application. Each module defines a single class that implements the corresponding protocol, with the name that's `<name>` converted to PascalCase (e.g., `dp_est_TV` → `EstTVDP`, `pp_movie` → `MoviePP`, `lp_find_gest` → `FindGestLP`). The CLI constructs DPROC instances once per application and resolves LPROC/PPROC names to constructors. When a variable window is initialized, each DPROC instance processes that variable exactly once and the window constructs its own LPROC/PPROC with its window state.
+
+Standalone `dp_*.py`, `pp_*.py`, and `lp_*.py` procedure modules must use absolute imports. Relative imports are not supported because procedure files are loaded without package context. Import PhonoScape APIs with their full names, such as `from phonoscape.dproc.protocol import DataProcedure`.
 
 ### Data procedures
 

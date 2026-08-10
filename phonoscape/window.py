@@ -13,7 +13,8 @@ from PySide6.QtWidgets import (
 )
 
 from .data.process import analyze_audio
-from .data.parse import ensure_data_procedures
+from .data.parse import ensure_data_procedures, reload_data_procedures
+from .dproc.protocol import DataProcedure
 from .lproc.protocol import LabelProcedure, LPWindowState
 from .pproc.protocol import PlottingProcedure
 from .menu.menu_bar import MenuBar
@@ -76,6 +77,44 @@ class VarWindow(QMainWindow):
         self.resize(1440, 1000)
 
         self._build_ui()
+        # Important: create menu bar after views, because it directly manipulates them.
+        self.menu_bar = MenuBar(self)
+        self.setMenuBar(self.menu_bar)
+
+
+    def reload_after_data_procedures(
+        self,
+        temporal_disp_specs: list[TrajDisplay],
+        colors: dict[str, Color],
+    ) -> None:
+        """Rebuild data-dependent state and widgets after changing DPROCs."""
+
+        selected_value = self.state.selected_value
+        self.state.temporal_disp_specs = temporal_disp_specs
+        self.state.colors = {
+            name: trajectory.color or colors[name]
+            for name, trajectory in selected_value.trajectories.items()
+        }
+        self.state.cursor_s = min(self.state.cursor_s, selected_value.duration_s)
+        self.state.tail_s = min(self.state.tail_s, selected_value.duration_s)
+        self.state.head_s = min(
+            self.state.head_s,
+            max(0, self.state.tail_s - self.state.min_sel_dur_s),
+        )
+        selected_value.audio_traj = None
+        if self.state.app_config.audio_traj:
+            selected_value.audio_traj = analyze_audio(
+                selected_value.trajectories[self.state.app_config.audio_traj],
+                self.state.app_config,
+            )
+
+        # Rebuild the UI because not sure what could have changed by the data
+        # procedure and it's not worth figuring out the dependency.
+        old_central = self.takeCentralWidget()
+        if old_central is not None:
+            old_central.deleteLater()
+        self._build_ui()
+        self.menu_bar.rebuild()
 
     def _build_ui(self) -> None:
         central = QWidget(self)
@@ -99,8 +138,7 @@ class VarWindow(QMainWindow):
         root_layout.addWidget(navbar, 0, 0, 1, 2)
 
         self.info_label = QLabel(
-            f"{self.state.selected_variable} "
-            f"({self.state.selected_value.duration_s:.2f}s)",
+            f"{self.state.selected_variable} ({self.state.selected_value.duration_s:.2f}s)",
             navbar,
         )
         navbar_layout.addWidget(self.info_label)
@@ -182,10 +220,6 @@ class VarWindow(QMainWindow):
 
         self.temporal_view = TemporalView(right, self)
         right_layout.addWidget(self.temporal_view, stretch=1)
-
-        # Important: create menu bar after views, because it directly manipulates them.
-        self.menu_bar = MenuBar(self)
-        self.setMenuBar(self.menu_bar)
 
         self.setFocus()
 
@@ -300,6 +334,17 @@ class WindowManager:
         )
 
         window.show()
+
+    def replace_data_procedures(self, procedures: tuple[DataProcedure, ...]) -> None:
+        if not self.windows:
+            return
+        open_variables = tuple(self.windows)
+        config = next(iter(self.windows.values())).state.app_config
+        temporal_specs, colors = reload_data_procedures(
+            config, procedures, open_variables
+        )
+        for window in self.windows.values():
+            window.reload_after_data_procedures(temporal_specs, colors)
 
     def add_window(self, name: str, window: VarWindow) -> None:
         self.windows[name] = window

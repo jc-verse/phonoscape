@@ -261,6 +261,7 @@ def parse_trajectory_display_spec(
 
 def normalize_args(
     file: Path,
+    variables_pattern: str,
     args: CmdArgs,
     data: dict[str, DatasetVariable],
     other_data: dict[str, Any],
@@ -349,11 +350,12 @@ def normalize_args(
         del other_data[pharynx_variable]
 
     dprocs = tuple(args.get("dproc") or ())
-    run_data_procedures(
-        first_variable,
+    dproc_processed_variables = reset_data_procedures(
+        data,
+        dprocs,
+        (first_variable_name,),
         palate_trace,
         pharynx_trace,
-        dprocs,
     )
 
     # DPROCs can add trajectories, so defaults and validation below must use
@@ -470,6 +472,8 @@ def normalize_args(
 
     config = AppConfig(
         file=file,
+        variables_pattern=variables_pattern,
+        load_comps=args.get("comps"),
         data=data,
         other_data=other_data,
         palate_trace=palate_trace,
@@ -486,7 +490,7 @@ def normalize_args(
         spatial_exclude=spatial_exclude,
         dimensions=dimensions,
         dprocs=dprocs,
-        dproc_processed_variables={first_variable_name},
+        dproc_processed_variables=dproc_processed_variables,
         is_female=(args.get("sex") == "F"),
         spectral_display_cutoff_hz=args.get("spect_lim") or 11025.0,
     )
@@ -531,8 +535,7 @@ def run_data_procedures(
         )
         if result is not None:
             raise TypeError(
-                f"Data procedure {type(procedure).__name__}.process() must return "
-                f"None, not {type(result).__name__}"
+                f"Data procedure {type(procedure).__name__}.process() must return None, not {type(result).__name__}"
             )
     if variable.trajectories:
         variable.duration_s = min(
@@ -553,6 +556,159 @@ def ensure_data_procedures(config: AppConfig, variable_name: str) -> None:
         config.dprocs,
     )
     config.dproc_processed_variables.add(variable_name)
+
+
+def reset_data_procedures(
+    data: dict[str, DatasetVariable],
+    procedures: Sequence[DataProcedure],
+    variable_names: Sequence[str],
+    palate_trace: NDArray[np.float64] | None,
+    pharynx_trace: NDArray[np.float64] | None,
+) -> set[str]:
+    """Apply DPROCs to clean variables and return the processed-variable set."""
+
+    for variable_name in variable_names:
+        run_data_procedures(
+            data[variable_name],
+            palate_trace,
+            pharynx_trace,
+            procedures,
+        )
+    return set(variable_names)
+
+
+def reload_data_procedures(
+    config: AppConfig,
+    procedures: Sequence[DataProcedure],
+    open_variables: Sequence[str],
+) -> tuple[list[TrajDisplay], dict[str, Color]]:
+    """Reload source data and apply a new DPROC set to open variables."""
+
+    restored_data, _other_data, dimensions = load_variables(
+        config.file,
+        config.variables_pattern,
+        config.load_comps,
+    )
+    if dimensions != config.dimensions:
+        raise ValueError("Reloaded data has a different number of spatial dimensions")
+    missing_variables = [name for name in open_variables if name not in restored_data]
+    if missing_variables:
+        raise ValueError(
+            f"Reloaded data is missing open variables: {', '.join(missing_variables)}"
+        )
+    processed_variables = reset_data_procedures(
+        restored_data,
+        procedures,
+        open_variables,
+        config.palate_trace,
+        config.pharynx_trace,
+    )
+
+    reference_name = open_variables[0]
+    reference = restored_data[reference_name]
+
+    if (
+        config.audio_traj not in reference.trajectories
+        or config.audio_traj is not None
+        and reference.trajectories[config.audio_traj].kind != "audio"
+    ):
+        audio_traj = next(
+            (
+                name
+                for name, trajectory in reference.trajectories.items()
+                if trajectory.kind == "audio"
+            ),
+            None,
+        )
+    else:
+        audio_traj = config.audio_traj
+    framing_traj = config.framing_traj
+    if framing_traj not in reference.trajectories:
+        framing_traj = audio_traj or next(iter(reference.trajectories))
+
+    spline_trajs = [
+        name
+        for name, trajectory in reference.trajectories.items()
+        if name.startswith("T") and trajectory.kind == "spatial"
+    ]
+    spatial_bounds = calculate_spatial_bounds(
+        config, open_variables, data=restored_data
+    )
+
+    temporal_display = list(reference.trajectories)
+    if audio_traj:
+        temporal_display.remove(audio_traj)
+        temporal_display = [
+            audio_traj,
+            f"{audio_traj}_SPECT",
+        ] + temporal_display
+    temporal_specs = [
+        parse_trajectory_display_spec(name, reference, config.dimensions)
+        for name in temporal_display
+    ]
+    colors = trajectory_colors(reference)
+
+    config.data = restored_data
+    config.dprocs = tuple(procedures)
+    config.dproc_processed_variables = processed_variables
+    config.audio_traj = audio_traj
+    config.framing_traj = framing_traj
+    config.spline_trajs = spline_trajs
+    config.spatial_bounds = spatial_bounds
+    return temporal_specs, colors
+
+
+def calculate_spatial_bounds(
+    config: AppConfig,
+    variable_names: Sequence[str],
+    data: dict[str, DatasetVariable] | None = None,
+) -> tuple[float, ...]:
+    dataset = config.data if data is None else data
+    minima = np.full(config.dimensions, np.inf)
+    maxima = np.full(config.dimensions, -np.inf)
+    for variable_name in variable_names:
+        for trajectory in dataset[variable_name].trajectories.values():
+            if (
+                trajectory.kind != "spatial"
+                or trajectory.name in config.spatial_exclude
+            ):
+                continue
+            minima = np.minimum(minima, np.nanmin(trajectory.data, axis=0))
+            maxima = np.maximum(maxima, np.nanmax(trajectory.data, axis=0))
+    for contour in (config.palate_trace, config.pharynx_trace):
+        if contour is not None:
+            minima = np.minimum(minima, np.nanmin(contour, axis=0))
+            maxima = np.maximum(maxima, np.nanmax(contour, axis=0))
+    if not np.all(np.isfinite(minima)) or not np.all(np.isfinite(maxima)):
+        raise ValueError("Cannot determine spatial bounds after changing DPROCs")
+    if config.dimensions == 3:
+        return (
+            float(minima[0]),
+            float(maxima[0]),
+            float(minima[1]),
+            float(maxima[1]),
+            float(minima[2]),
+            float(maxima[2]),
+        )
+    return (
+        float(minima[0]),
+        float(maxima[0]),
+        float(minima[1]),
+        float(maxima[1]),
+    )
+
+
+def trajectory_colors(variable: DatasetVariable) -> dict[str, Color]:
+    color_cycle = iter(plt.rcParams["axes.prop_cycle"].by_key()["color"])
+    return {
+        name: trajectory.color
+        or (
+            plt.rcParams["text.color"]
+            if trajectory.kind in ("scalar", "audio")
+            else next(color_cycle)
+        )
+        for name, trajectory in variable.trajectories.items()
+    }
 
 
 T = TypeVar("T")

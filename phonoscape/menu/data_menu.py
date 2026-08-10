@@ -3,13 +3,14 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from PySide6.QtGui import QAction, QKeySequence
-from PySide6.QtWidgets import QMenu
+from PySide6.QtWidgets import QMenu, QMessageBox
 
 if TYPE_CHECKING:
     from .menu_bar import MenuBar
 from ..state import AudioTrajDisplay, ScalarTrajDisplay
 from ..data.process import get_zc, get_rms
 from ..data.spectra import get_cog
+from ..modals.data_procedures_modal import open_data_procedures_dialog
 from ..modals.spectral_analysis_modal import open_spectral_analysis_dialog
 
 
@@ -33,6 +34,20 @@ class DataMenu(QMenu):
         # Without this, the action gets the "Preferences" role and shows up in
         # the "Preferences" menu on MacOS.
         spect_config_action.setMenuRole(QAction.MenuRole.NoRole)
+
+        self.addSeparator()
+        procedure_menu = QMenu("Data procedures", self)
+        procedure_menu.addAction("Clear", self._clear_dprocs)
+        procedure_menu.addAction(
+            "Configure...", lambda: open_data_procedures_dialog(self)
+        )
+        self.addMenu(procedure_menu)
+
+    def _clear_dprocs(self) -> None:
+        try:
+            self.root.window_manager.replace_data_procedures(())
+        except Exception as exc:
+            QMessageBox.critical(self.root, "Error clearing data procedure", str(exc))
 
     def _report(self):
         print(

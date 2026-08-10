@@ -21,7 +21,7 @@ def phonoscape(file: str, variables: str = "*", **kwargs: Unpack[CmdArgs]) -> No
         raise ValueError(f"No matching variables found for pattern {variables!r}")
 
     app_config, temporal_disp_specs, colors = normalize_args(
-        path, kwargs, data, other_data, dimensions
+        path, variables, kwargs, data, other_data, dimensions
     )
 
     selected_variable = next(iter(data.keys()))

@@ -1,6 +1,6 @@
 from typing import TYPE_CHECKING
 
-from PySide6.QtWidgets import QMenuBar
+from PySide6.QtWidgets import QMenu, QMenuBar
 
 from .file_menu import FileMenu
 from .data_menu import DataMenu
@@ -21,14 +21,23 @@ class MenuBar(QMenuBar):
         self.root = parent
         self.state = parent.state
 
-        self.addMenu(FileMenu(self))
-        self.addMenu(DataMenu(self))
-        self.addMenu(ViewMenu(self))
+        self._menus: list[QMenu] = []
+        self.rebuild()
+
+    def rebuild(self) -> None:
+        old_menus = self._menus
+        self.clear()
+
+        self._menus = [FileMenu(self), DataMenu(self), ViewMenu(self)]
         if self.state.app_config.audio_traj is not None:
-            self.addMenu(PlayMenu(self))
-        self.addMenu(SelectionMenu(self))
-        self.addMenu(MovementMenu(self))
-        self.addMenu(LabelMenu(self))
+            self._menus.append(PlayMenu(self))
+        self._menus.extend([SelectionMenu(self), MovementMenu(self), LabelMenu(self)])
+
+        for menu in self._menus:
+            self.addMenu(menu)
+
+        for menu in old_menus:
+            menu.deleteLater()
 
     def _todo(self, action: str):
         return lambda: print(f"TODO: {action}")

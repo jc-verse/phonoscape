@@ -31,7 +31,11 @@ class SpectrogramBandwidth(Enum):
 
 @dataclass
 class AppConfig:
+    # Dataset parameter used for reloading
     file: Path
+    variables_pattern: str
+    load_comps: int | list[int] | None
+
     data: dict[str, DatasetVariable]
     other_data: dict[str, Any]
     palate_trace: NDArray[np.float64] | None
