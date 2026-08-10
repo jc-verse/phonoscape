@@ -4,8 +4,12 @@ from pathlib import Path
 import numpy as np
 from scipy.signal import filtfilt
 
-from phonoscape.lproc._common import display_signal, extrema_indices
-from phonoscape.lproc.protocol import LabelProcedure, LabelUpdateResult
+from phonoscape.lproc._common import display_signal, extrema_indices, open_lproc_export
+from phonoscape.lproc.protocol import (
+    LabelProcedure,
+    LabelUpdateResult,
+    LProcConfigField,
+)
 from phonoscape.state import Label
 
 SOURCE_ID = "LP_PEAKS"
@@ -13,12 +17,37 @@ SOURCE_ID = "LP_PEAKS"
 
 @dataclass
 class PeaksConfig:
+    f_name: str = "<SCREEN>"
     slop: float = 0.15
     filter_window: int = 5
 
 
 class PeaksLP(LabelProcedure):
     name = "Find extrema"
+    configuration_description = (
+        "Find all maxima or minima in the selection whose normalized height is "
+        "close to the extremum nearest the click. <SCREEN> writes exports to the console."
+    )
+    configuration_fields = (
+        LProcConfigField(
+            "f_name",
+            "Export destination",
+            "path",
+            path_filter="Label files (*.lab)",
+            default_suffix=".lab",
+        ),
+        LProcConfigField(
+            "slop",
+            "Extremum tolerance",
+            "number",
+            0,
+            1,
+            description="Keep extrema within this normalized distance of the clicked extremum.",
+        ),
+        LProcConfigField(
+            "filter_window", "Filter length", "integer", 5, 100, suffix=" samples"
+        ),
+    )
 
     def __init__(self, state):
         super().__init__(state)
@@ -95,9 +124,10 @@ class PeaksLP(LabelProcedure):
             )
         return LabelUpdateResult(created_labels=created)
 
-    def export_labels(self, labels, path: Path) -> None:
-        with path.open("w", encoding="utf-8", newline="\n") as file:
-            file.write("SOURCE\tTRAJ\tOFFSET\tVALUE\tPERCNT\tTARGET\tTYPE\n")
+    def export_labels(self, labels, path: Path | None) -> None:
+        with open_lproc_export(
+            path, "SOURCE\tTRAJ\tOFFSET\tVALUE\tPERCNT\tTARGET\tTYPE\n"
+        ) as file:
             for label in labels:
                 data = label.lproc_data
                 if isinstance(data, dict) and data.get("source") == SOURCE_ID:

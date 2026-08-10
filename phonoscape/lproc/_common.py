@@ -1,5 +1,9 @@
 from dataclasses import dataclass
+from contextlib import AbstractContextManager, nullcontext
 import math
+from pathlib import Path
+import sys
+from typing import TextIO
 
 import numpy as np
 from numpy.typing import NDArray
@@ -19,6 +23,23 @@ class DisplaySignal:
     values: NDArray[np.float64]
     sample_rate_hz: float
     name: str
+
+
+def open_lproc_export(path: Path | None, header: str) -> AbstractContextManager[TextIO]:
+    """Open an MVIEW-style append target, writing its header when necessary."""
+    if path is None:
+        sys.stdout.write(header)
+        return nullcontext(sys.stdout)
+
+    is_new = not path.exists() or path.stat().st_size == 0
+    file = path.open("a", encoding="utf-8", newline="\n")
+    try:
+        if is_new:
+            file.write(header)
+    except Exception:
+        file.close()
+        raise
+    return file
 
 
 def display_signal(

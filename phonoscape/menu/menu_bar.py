@@ -31,7 +31,8 @@ class MenuBar(QMenuBar):
         self._menus = [FileMenu(self), DataMenu(self), ViewMenu(self)]
         if self.state.app_config.audio_traj is not None:
             self._menus.append(PlayMenu(self))
-        self._menus.extend([SelectionMenu(self), MovementMenu(self), LabelMenu(self)])
+        self.label_menu = LabelMenu(self)
+        self._menus.extend([SelectionMenu(self), MovementMenu(self), self.label_menu])
 
         for menu in self._menus:
             self.addMenu(menu)

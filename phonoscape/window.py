@@ -1,6 +1,6 @@
 from typing import Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QFrame,
     QLabel,
@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 from .data.process import analyze_audio
 from .data.parse import ensure_data_procedures, reload_data_procedures
 from .dproc.protocol import DataProcedure
-from .lproc.protocol import LabelProcedure, LPWindowState
+from .lproc.protocol import LabelProcedure, LPWindowState, LProcConfigValue
 from .pproc.protocol import PlottingProcedure
 from .menu.menu_bar import MenuBar
 from .state import WindowState, AppConfig, TrajDisplay, Color
@@ -42,6 +42,8 @@ class VarWindow(QMainWindow):
         head_s: float,
         tail_s: float,
         custom: dict[str, Any],
+        lproc_configuration: dict[str, LProcConfigValue] | None = None,
+        configure_lproc_on_open: bool = True,
     ):
         super().__init__()
         window_manager.add_window(selected_variable, self)
@@ -64,6 +66,8 @@ class VarWindow(QMainWindow):
             playback_traj=app_config.audio_traj,
         )
         self.state.lproc = lproc_ctor(LPWindowState(self.state))
+        if lproc_configuration is not None and self.state.lproc.configuration_fields:
+            self.state.lproc.apply_configuration(lproc_configuration)
         if self.state.app_config.audio_traj:
             self.state.selected_value.audio_traj = analyze_audio(
                 self.state.selected_value.trajectories[
@@ -81,6 +85,8 @@ class VarWindow(QMainWindow):
         # Important: create menu bar after views, because it directly manipulates them.
         self.menu_bar = MenuBar(self)
         self.setMenuBar(self.menu_bar)
+        if configure_lproc_on_open and self.state.lproc.configuration_fields:
+            QTimer.singleShot(0, self.menu_bar.label_menu.configure_initial_lproc)
 
     def reload_after_data_procedures(
         self,
@@ -334,13 +340,15 @@ class WindowManager:
                 k: selected_value.trajectories[k].color or v
                 for k, v in parent_window.state.colors.items()
             },
-            lproc_ctor=self.lproc_ctor,
+            lproc_ctor=type(parent_window.state.lproc),
             pproc_ctor=self.pproc_ctor,
             app_config=parent_window.state.app_config,
             view=parent_window.state.view,
             head_s=new_head,
             tail_s=new_tail,
             custom=parent_window.state.custom,
+            lproc_configuration=parent_window.state.lproc.get_configuration(),
+            configure_lproc_on_open=False,
         )
 
         window.show()

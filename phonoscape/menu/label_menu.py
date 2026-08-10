@@ -9,7 +9,9 @@ from ..data.parse import import_proc_ctor
 from ..state import Label
 from ..modals.label_modal import open_label_dialog
 from ..modals.edit_labels_modal import open_edit_labels_dialog
-from ..lproc.protocol import LabelUpdateResult, LPWindowState
+from ..modals.label_procedure_config_modal import configure_label_procedure
+from ..lproc.lp_default import DefaultLP
+from ..lproc.protocol import ConfigureResult, LabelUpdateResult, LPWindowState
 
 
 class LabelMenu(QMenu):
@@ -40,11 +42,14 @@ class LabelMenu(QMenu):
         self.lproc_name_display.setEnabled(False)
         labeling_behavior_menu.addSeparator()
 
-        labeling_behavior_menu.addAction("Clear", parent._todo("Clear"))
-        labeling_behavior_menu.addAction(
-            "Select...", self._select_lproc, shortcut="Ctrl+K"
+        labeling_behavior_menu.addAction("Clear", self._clear_lproc)
+        labeling_behavior_menu.addAction("Select...", self._select_lproc)
+        self.configure_lproc_action = labeling_behavior_menu.addAction(
+            "Configure...", self._configure_lproc, shortcut="Ctrl+K"
         )
-        labeling_behavior_menu.addAction("Configure...", parent._todo("Configure..."))
+        self.configure_lproc_action.setEnabled(
+            bool(self.state.lproc.configuration_fields)
+        )
         self.addMenu(labeling_behavior_menu)
 
     def _clear_all_labels(self) -> None:
@@ -84,23 +89,28 @@ class LabelMenu(QMenu):
         if not labels:
             return
 
-        file_name, _selected_filter = QFileDialog.getSaveFileName(
-            self.root,
-            "Save labels as",
-            f"{self.state.selected_value.name}.lab",
-            "Label files (*.lab);;All files (*)",
-        )
-        if not file_name:
-            return
-
-        path = Path(file_name)
+        path: Path | None = None
         try:
+            target = self.state.lproc.get_export_target()
+            if target is None:
+                file_name, _selected_filter = QFileDialog.getSaveFileName(
+                    self.root,
+                    "Save labels as",
+                    f"{self.state.selected_value.name}.lab",
+                    "Label files (*.lab);;All files (*)",
+                )
+                if not file_name:
+                    return
+                path = Path(file_name)
+            else:
+                path = target.path
             self.state.lproc.export_labels(labels, path)
         except Exception as exc:
+            destination = "the console" if path is None else path.name
             QMessageBox.critical(
                 self.root,
                 "Error exporting labels",
-                f"Error attempting to write {path.name}:\n{exc}",
+                f"Error attempting to write {destination}:\n{exc}",
             )
             return
 
@@ -232,11 +242,44 @@ class LabelMenu(QMenu):
 
         try:
             lproc_ctor = import_proc_ctor(path, "lp")
-            self.state.lproc = lproc_ctor(LPWindowState(self.state))
-            self.lproc_name_display.setText(self.state.lproc.name)
+            candidate = lproc_ctor(LPWindowState(self.state))
+            result = configure_label_procedure(self.root, candidate)
+            if result == ConfigureResult.CANCELLED:
+                return
+            self.state.lproc = candidate
+            self._refresh_lproc_ui(replot=True)
+            if result == ConfigureResult.APPLIED_AND_INVOKE:
+                self._handle_configuration_result(result)
         except Exception as exc:
             QMessageBox.critical(
                 self.root,
                 "Error loading labeling procedure",
                 f"Error attempting to load {path.name}:\n{exc}",
             )
+
+    def _clear_lproc(self) -> None:
+        self.state.lproc = DefaultLP(LPWindowState(self.state))
+        self._refresh_lproc_ui(replot=True)
+
+    def _configure_lproc(self) -> None:
+        result = configure_label_procedure(self.root, self.state.lproc)
+        self._handle_configuration_result(result)
+
+    def configure_initial_lproc(self) -> None:
+        """Prompt once for an initially configured procedure after the UI exists."""
+        if self.state.lproc.configuration_fields:
+            self._configure_lproc()
+
+    def _handle_configuration_result(self, result: ConfigureResult) -> None:
+        if result == ConfigureResult.APPLIED_AND_REPLOT:
+            self.root.temporal_view.reset_plot()
+        elif result == ConfigureResult.APPLIED_AND_INVOKE:
+            open_label_dialog(self.root.temporal_view, ("create", self.state.cursor_s))
+
+    def _refresh_lproc_ui(self, replot: bool = False) -> None:
+        self.lproc_name_display.setText(self.state.lproc.name)
+        self.configure_lproc_action.setEnabled(
+            bool(self.state.lproc.configuration_fields)
+        )
+        if replot:
+            self.root.temporal_view.reset_plot()

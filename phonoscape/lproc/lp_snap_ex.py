@@ -2,8 +2,12 @@ from dataclasses import dataclass
 from pathlib import Path
 import re
 
-from phonoscape.lproc._common import display_signal, nearest_extremum
-from phonoscape.lproc.protocol import LabelProcedure, LabelUpdateResult
+from phonoscape.lproc._common import display_signal, nearest_extremum, open_lproc_export
+from phonoscape.lproc.protocol import (
+    LabelProcedure,
+    LabelUpdateResult,
+    LProcConfigField,
+)
 from phonoscape.state import Label
 
 SOURCE_ID = "LP_SNAPEX"
@@ -11,11 +15,28 @@ SOURCE_ID = "LP_SNAPEX"
 
 @dataclass
 class SnapExConfig:
+    f_name: str = "<SCREEN>"
     constrain_to_selection: bool = False
 
 
 class SnapExLP(LabelProcedure):
     name = "Find nearest extremum"
+    configuration_description = (
+        "Snap labels to the nearest local minimum, or maximum while Shift is held. "
+        "<SCREEN> writes exports to the console."
+    )
+    configuration_fields = (
+        LProcConfigField(
+            "f_name",
+            "Export destination",
+            "path",
+            path_filter="Label files (*.lab)",
+            default_suffix=".lab",
+        ),
+        LProcConfigField(
+            "constrain_to_selection", "Constrain search to selection", "boolean"
+        ),
+    )
 
     def __init__(self, state):
         super().__init__(state)
@@ -83,9 +104,8 @@ class SnapExLP(LabelProcedure):
             label_idx, offset_s=offset_s if snapped is None else snapped
         )
 
-    def export_labels(self, labels, path: Path) -> None:
-        with path.open("w", encoding="utf-8", newline="\n") as file:
-            file.write("SOURCE\tTRAJ\tTYPE\tOFFSET\n")
+    def export_labels(self, labels, path: Path | None) -> None:
+        with open_lproc_export(path, "SOURCE\tTRAJ\tTYPE\tOFFSET\n") as file:
             for label in labels:
                 data = label.lproc_data
                 kind = (

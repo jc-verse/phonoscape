@@ -1,15 +1,22 @@
 from typing import TYPE_CHECKING
 from dataclasses import dataclass
+from pathlib import Path
 from time import time
 import math
 
+import matplotlib.pyplot as plt
 import numpy as np
 from numpy.typing import NDArray
 from scipy.interpolate import PchipInterpolator
 from scipy.signal import butter, filtfilt
 
 from phonoscape.state import Label, SpatialTrajDisplay, ScalarTrajDisplay
-from phonoscape.lproc.protocol import LabelProcedure, LabelUpdateResult
+from phonoscape.lproc.protocol import (
+    LabelProcedure,
+    LabelUpdateResult,
+    LProcConfigField,
+)
+from phonoscape.lproc._common import open_lproc_export
 
 if TYPE_CHECKING:
     from phonoscape.state import Color, TrajDisplay, Trajectory
@@ -31,7 +38,6 @@ class FindGestConfig:
     fclp: float = 0.2
     use_filter: bool = False
     plot: bool = False
-    delete_boxes: bool = True
 
 
 @dataclass(frozen=True)
@@ -68,6 +74,35 @@ class FindGestRecord:
 
 class FindGestLP(LabelProcedure):
     name = "Find gestures"
+    configuration_description = (
+        "Delimit seven gestural landmarks from the velocity of the clicked movement "
+        "trajectory. Shift-click creates a normal reference label. <SCREEN> writes "
+        "gesture measurements to the console."
+    )
+    configuration_fields = (
+        LProcConfigField(
+            "f_name",
+            "Export destination",
+            "path",
+            path_filter="TSV files (*.tsv)",
+            default_suffix=".tsv",
+        ),
+        LProcConfigField("thrgons", "Gestural onset threshold", "number", 0, 1),
+        LProcConfigField("thrnons", "Nucleus onset threshold", "number", 0, 1),
+        LProcConfigField("thrnoff", "Nucleus offset threshold", "number", 0, 1),
+        LProcConfigField("thrgoff", "Gestural offset threshold", "number", 0, 1),
+        LProcConfigField("onsthr", "Onset peak velocity threshold", "number", 0, 1),
+        LProcConfigField("offsthr", "Offset peak velocity threshold", "number", 0, 1),
+        LProcConfigField(
+            "fclp",
+            "Filter cutoff (fraction of Nyquist)",
+            "number",
+            0,
+            1,
+        ),
+        LProcConfigField("use_filter", "Use filtered velocity", "boolean"),
+        LProcConfigField("plot", "Show diagnostic plot", "boolean"),
+    )
 
     def __init__(self, state: LPWindowState):
         super().__init__(state)
@@ -84,7 +119,7 @@ class FindGestLP(LabelProcedure):
             return LabelUpdateResult(created_labels=[label])
 
         traj = self.state.selected_value.trajectories[context.spec.traj_name]
-        if traj.kind == "audio":
+        if traj.kind == "audio" or traj.sample_rate_hz > 5000:
             return LabelUpdateResult()
 
         extracted = extract_findgest_signal(traj, context.spec)
@@ -108,6 +143,10 @@ class FindGestLP(LabelProcedure):
         if record is None:
             return LabelUpdateResult()
 
+        if self.config.plot:
+            plot_findgest_diagnostic(record)
+            print(f"{record.traj_name}: {record.result}")
+
         return LabelUpdateResult(
             created_labels=make_findgest_labels(record, label.color)
         )
@@ -125,10 +164,83 @@ class FindGestLP(LabelProcedure):
         rendered.artists.extend(plot_gesture_box(record, context, label.color))
         return rendered
 
-    def delete_labels(self, labels):
-        return LabelUpdateResult(
-            deleted_labels=expand_grouped_deletions(self.state.labels, labels)
+    def export_labels(self, labels: list[Label], path: Path | None) -> None:
+        groups = _gesture_groups(labels)
+        include_z = any(record.source_signal.shape[1] >= 3 for _, record, _ in groups)
+        event_names = (
+            tuple(gesture_offsets(groups[0][1].result))
+            if groups
+            else (
+                "GONS",
+                "PVEL",
+                "NONS",
+                "MAXC",
+                "NOFFS",
+                "PVEL2",
+                "GOFFS",
+            )
         )
+        columns = ["SOURCE", "TRAJ", "COMMENT"]
+        columns.extend(f"{name} (ms)" for name in event_names)
+        for component in "XYZ"[: 3 if include_z else 2]:
+            columns.extend(f"{name} ({component} mm)" for name in event_names)
+        columns.extend(f"{name} (V cm/sec)" for name in event_names)
+        columns.extend(("PD (mm)", "PD2 (mm)"))
+
+        with open_lproc_export(path, "\t".join(columns) + "\n") as file:
+            for group_labels, record, offsets in groups:
+                notes = [
+                    label.note.strip() for label in group_labels if label.note.strip()
+                ]
+                trajectory = (
+                    max(set(notes), key=notes.count) if notes else record.traj_name
+                )
+                comments = " ".join(
+                    dict.fromkeys(note for note in notes if note != trajectory)
+                )
+                times = [offsets.get(name) for name in event_names]
+                row = [self.state.selected_variable, trajectory, comments]
+                row.extend(
+                    _export_number(None if value is None else value * 1000)
+                    for value in times
+                )
+                samples = [
+                    (
+                        None
+                        if value is None
+                        else min(
+                            max(int(math.floor(value * record.sample_rate_hz)), 0),
+                            record.source_signal.shape[0] - 1,
+                        )
+                    )
+                    for value in times
+                ]
+                for component in range(3 if include_z else 2):
+                    for sample in samples:
+                        value = (
+                            None
+                            if sample is None
+                            or component not in record.components
+                            or component >= record.source_signal.shape[1]
+                            else float(record.source_signal[sample, component])
+                        )
+                        row.append(_export_number(value))
+                for sample in samples:
+                    velocity = (
+                        None
+                        if sample is None
+                        else float(record.velocity[sample])
+                        * record.sample_rate_hz
+                        / 10.0
+                    )
+                    row.append(_export_number(velocity, decimals=3))
+                row.extend(
+                    (
+                        _export_number(record.result.pd, 3),
+                        _export_number(record.result.pd2, 3),
+                    )
+                )
+                file.write("\t".join(row) + "\n")
 
 
 def extract_findgest_signal(traj: Trajectory, spec: TrajDisplay):
@@ -504,24 +616,83 @@ def plot_gesture_box(record: FindGestRecord, context: LabelPlotContext, color: C
     return [*outer, inner[0], *maxc]
 
 
-def expand_grouped_deletions(
-    labels: tuple[Label, ...] | list[Label], selected: list[int]
-):
-    groups = set()
-    deleted = set(selected)
+def plot_findgest_diagnostic(record: FindGestRecord) -> None:
+    """Show the diagnostic movement/velocity view offered by MVIEW's PLOT option."""
+    result = record.result
+    offsets = gesture_offsets(result)
+    time_s = np.arange(record.source_signal.shape[0]) / record.sample_rate_hz
+    figure, (movement_ax, velocity_ax) = plt.subplots(2, 1, sharex=True)
+    for component in record.components:
+        movement_ax.plot(
+            time_s,
+            record.source_signal[:, component],
+            label="XYZ"[component] if component < 3 else str(component + 1),
+        )
+    velocity_ax.plot(
+        time_s,
+        record.velocity * record.sample_rate_hz / 10.0,
+        color="white",
+    )
+    for name, offset_s in offsets.items():
+        movement_ax.axvline(offset_s, color="0.6", linewidth=0.7)
+        velocity_ax.axvline(offset_s, color="0.6", linewidth=0.7)
+        velocity_ax.text(
+            offset_s,
+            0.98,
+            name,
+            rotation=90,
+            ha="right",
+            va="top",
+            transform=velocity_ax.get_xaxis_transform(),
+        )
+    movement_ax.set_ylabel("Position (mm)")
+    movement_ax.legend(loc="best")
+    velocity_ax.set_ylabel("Velocity (cm/sec)")
+    velocity_ax.set_xlabel("Time (s)")
+    movement_ax.set_xlim(result.gons, result.goffs)
+    figure.suptitle(record.traj_name)
+    figure.tight_layout()
+    figure.show()
 
-    for idx in selected:
-        data = labels[idx].lproc_data
-        if isinstance(data, dict) and data.get("source") == SOURCE_ID:
-            groups.add(data.get("group"))
 
-    for idx, label in enumerate(labels):
+def _gesture_groups(
+    labels: list[Label],
+) -> list[tuple[list[Label], FindGestRecord, dict[str, float]]]:
+    grouped: dict[float, list[Label]] = {}
+    for label in labels:
         data = label.lproc_data
-        if (
-            isinstance(data, dict)
-            and data.get("source") == SOURCE_ID
-            and data.get("group") in groups
-        ):
-            deleted.add(idx)
+        if isinstance(data, dict) and data.get("source") == SOURCE_ID:
+            group = data.get("group")
+            if isinstance(group, (int, float)):
+                grouped.setdefault(float(group), []).append(label)
 
-    return sorted(deleted)
+    result = []
+    for group_labels in grouped.values():
+        record = next(
+            (
+                get_label_record(label)
+                for label in group_labels
+                if get_label_record(label)
+            ),
+            None,
+        )
+        if record is None:
+            continue
+        offsets: dict[str, float] = {}
+        for label in group_labels:
+            data = label.lproc_data
+            if isinstance(data, dict) and data.get("name") in gesture_offsets(
+                record.result
+            ):
+                offsets[str(data["name"])] = label.offset_s
+        # PVEL and MAXC carry the measurements needed for a valid export row.
+        if "PVEL" not in offsets or "MAXC" not in offsets:
+            continue
+        result.append((group_labels, record, offsets))
+    return result
+
+
+def _export_number(value: float | None, decimals: int = 1) -> str:
+    if value is None or not np.isfinite(value):
+        return "X"
+    return f"{value:.{decimals}f}"

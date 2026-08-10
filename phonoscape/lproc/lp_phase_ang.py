@@ -5,8 +5,17 @@ import math
 import matplotlib.pyplot as plt
 import numpy as np
 
-from phonoscape.lproc._common import display_signal, nearest_extremum, normalized
-from phonoscape.lproc.protocol import LabelProcedure, LabelUpdateResult
+from phonoscape.lproc._common import (
+    display_signal,
+    nearest_extremum,
+    normalized,
+    open_lproc_export,
+)
+from phonoscape.lproc.protocol import (
+    LabelProcedure,
+    LabelUpdateResult,
+    LProcConfigField,
+)
 from phonoscape.state import Label, SpatialTrajDisplay
 
 SOURCE_ID = "LP_PHASEANG"
@@ -14,11 +23,26 @@ SOURCE_ID = "LP_PHASEANG"
 
 @dataclass
 class PhaseAngConfig:
+    f_name: str = "<SCREEN>"
     plot_on_export: bool = True
 
 
 class PhaseAngLP(LabelProcedure):
     name = "Phase angles"
+    configuration_description = (
+        "Measure phase within a cycle bracketed by matching first and last labels. "
+        "<SCREEN> writes exports to the console."
+    )
+    configuration_fields = (
+        LProcConfigField(
+            "f_name",
+            "Export destination",
+            "path",
+            path_filter="TSV files (*.tsv)",
+            default_suffix=".tsv",
+        ),
+        LProcConfigField("plot_on_export", "Make phase plot on export", "boolean"),
+    )
 
     def __init__(self, state):
         super().__init__(state)
@@ -72,13 +96,14 @@ class PhaseAngLP(LabelProcedure):
     def import_labels(self, path: Path) -> LabelUpdateResult:
         raise NotImplementedError("label import is not supported for lp_PhaseAng")
 
-    def export_labels(self, labels, path: Path) -> None:
+    def export_labels(self, labels, path: Path | None) -> None:
         ordered = sorted(labels, key=lambda label: label.offset_s)
         phase = self._phase_values(ordered)
         jaw = self.state.selected_value.trajectories.get("JAW")
 
-        with path.open("w", encoding="utf-8", newline="\n") as file:
-            file.write("SOURCE\tTRAJ\tOFFSET\tDUR\tANGLE\tJAWz\n")
+        with open_lproc_export(
+            path, "SOURCE\tTRAJ\tOFFSET\tDUR\tANGLE\tJAWz\n"
+        ) as file:
             for index, label in enumerate(ordered):
                 duration, angle = (
                     phase[index] if phase is not None else (math.nan, math.nan)

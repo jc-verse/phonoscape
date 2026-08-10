@@ -73,7 +73,7 @@ PhonoScape strives to be 100% MVIEW-compatible: any input that works in MVIEW, p
 
 PhonoScape is 90% complete. The outstanding items you can find as TODOs below. In order of importance:
 
-1. [External procedures](#external-procedures); labeling and data procedures are supported, while plotting procedures and procedure configuration remain incomplete.
+1. [External procedures](#external-procedures); labeling and data procedures are supported, while plotting procedures remain incomplete.
 2. F0/Formant tracking
 3. File export (configuration, data, etc.)
 4. Dataset import: `LABELS`, `CONTOURS`, `SPREAD` fields
@@ -325,7 +325,7 @@ Unlike MVIEW, labels are ordered by their creation, not by their temporal positi
 - **Import labels**: Imports labels from a `.lab` text file. The format is the same as MVIEW (see above). The imported labels are appended to the labels list. Only the `LABEL` and `OFFSET` columns are considered; any subsequent text is ignored (including the note).
 - **Save labels**: Saves the labels to the app shared memory (analogous to the MATLAB workspace), with an associated name.
 - **Load labels**: Loads the labels from the app shared memory. The loaded labels replace the current labels.
-- **Labeling behavior (Ctrl+K)**: TODO
+- **Labeling behavior**: Shows the active LPROC. **Clear** restores the default behavior, **Select...** loads an `lp_*.py` procedure, and **Configure... (Ctrl+K)** displays the active procedure's declared runtime settings. Selecting a configurable procedure opens the same form before installing it; cancelling keeps the previous behavior active.
 
 ## UI elements
 
@@ -523,30 +523,56 @@ Unlike MVIEW, the default labeling procedure is not special-cased; it is also de
 
 `lp_extents` and `lp_export_vals` are compatibility placeholders. The former requires procedure-owned mouse-down/drag/mouse-up callbacks, which the current label procedure protocol does not expose. The latter requires formant estimates, which are not currently implemented. Constructing either placeholder raises `NotImplementedError` with the reason.
 
-`lp_peaks` labels every similar extremum in the current selection (Shift selects maxima; an unmodified click selects minima). `lp_snap_ex` moves a new label to the nearest extremum using the same modifier convention. `lp_phase_ang` uses a Control-click to snap a new label to a velocity minimum and exports labels as phase angles relative to a cycle bracketed by matching first and last trajectory labels. These procedures use their original MVIEW defaults; procedure configuration UI is not yet available.
+`lp_peaks` labels every similar extremum in the current selection (Shift selects maxima; an unmodified click selects minima). `lp_snap_ex` moves a new label to the nearest extremum using the same modifier convention. `lp_phase_ang` uses a Control-click to snap a new label to a velocity minimum and exports labels as phase angles relative to a cycle bracketed by matching first and last trajectory labels. `lp_find_gest` can display its diagnostic movement/velocity plot and exports grouped offsets, positions, velocities, and peak displacements. These procedures use their original MVIEW defaults and declare their available settings for the shared configuration dialog.
+
+Configured procedures are prompted once when the first window opens. Newly opened variable windows inherit both the active procedure class and its current configuration without prompting again. Configured export destinations follow MVIEW: `<SCREEN>` writes tabular output to the console, while a filename appends rows and writes a header only when the file is new or empty. Procedures without a configured export destination retain PhonoScape's save-file prompt.
 
 A custom labeling procedure can be defined by creating a new class that inherits from `LabelProcedure`. The class must implement the following protocol (which, again, should be defined in a file `lp_my_example.py`):
 
 ```py
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Unpack
 
 from phonoscape.lproc.protocol import (
     ClickContext,
+    ConfigureResult,
     LabelEdit,
     LabelPlotContext,
     LabelProcedure,
     LabelUpdateResult,
+    LProcConfigField,
     LPWindowState,
     RenderedLabel,
 )
 from phonoscape.state import Color, Label
 
 
+@dataclass
+class MyExampleConfig:
+    threshold: float = 0.5
+    enabled: bool = True
+
+
 class MyExampleLP(LabelProcedure):
     # Displayed in the "Labeling behavior menu".
     name: str = "My procedure name"
     state: LPWindowState
+
+    # PhonoScape owns the widgets, parsing, dialog lifecycle, and errors.
+    configuration_fields = (
+        LProcConfigField("threshold", "Threshold", "number", 0, 1),
+        LProcConfigField("enabled", "Enable snapping", "boolean"),
+    )
+
+    def __init__(self, state: LPWindowState):
+        super().__init__(state)
+        self.config = MyExampleConfig()
+
+    def apply_configuration(self, values) -> ConfigureResult:
+        # Validate relationships between fields here by raising ValueError. The
+        # inherited method atomically replaces the dataclass configuration.
+        return super().apply_configuration(values)
 
     def plot_label(self, label: Label, context: LabelPlotContext) -> RenderedLabel:
         # The RenderedLabel object contains:
@@ -597,11 +623,13 @@ class MyExampleLP(LabelProcedure):
     def import_labels(self, path: Path) -> LabelUpdateResult:
         ...
 
-    def export_labels(self, labels: list[Label], path: Path) -> None:
+    def export_labels(self, labels: list[Label], path: Path | None) -> None:
         ...
 ```
 
 Most of these methods provide sensible default implementations, so you only need to override the ones that are relevant to your procedure. See the built-in labeling procedures for examples.
+
+Configuration declarations support string, integer, number, boolean, choice, color, and path fields. Numeric bounds, choice values, suffixes, help text, path mode, and path filters are specified through `LProcConfigField`; `configuration_description` supplies explanatory text above the form. The shared dialog collects a complete candidate configuration and calls `apply_configuration` only when the user accepts it, so cancellation never partially updates the procedure. Return `APPLIED_AND_REPLOT` when existing label artists must be rebuilt, or `APPLIED_AND_INVOKE` to request a label action after the dialog closes. Ctrl+K opens the active procedure's configuration.
 
 For a right-click, the core calls `get_default_label_color(context)` before showing the label dialog. The method can use that particular click's trajectory, axes, modifiers, or other context to propose a color. Returning `None` uses the core default, red. After the user accepts the dialog, the core calls `create_label(label, context)` with the same click context; `label.color` contains the user's final choice, not necessarily the proposed default. A procedure that creates multiple labels or additional plot artists should propagate this final color to all of them. Ordinary **Make label** actions do not have a `ClickContext` and use the core default.
 
