@@ -6,6 +6,7 @@ from phonoscape.state import DatasetVariable
 
 class FormantsDP(DataProcedure):
     name = "Formants"
+    arguments = ()
 
     def __init__(self) -> None:
         raise NotImplementedError(

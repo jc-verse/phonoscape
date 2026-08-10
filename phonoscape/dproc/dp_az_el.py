@@ -9,6 +9,7 @@ from phonoscape.state import DatasetVariable
 
 class AzElDP(DataProcedure):
     name = "Head azimuth and elevation"
+    arguments = ()
 
     def process(self, data: DatasetVariable, **kwargs: Unpack[DProcArgs]) -> None:
         for speaker in (1, 2):

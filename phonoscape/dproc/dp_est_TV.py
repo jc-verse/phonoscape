@@ -6,6 +6,7 @@ from phonoscape.state import DatasetVariable
 
 class EstTVDP(DataProcedure):
     name = "Estimated tract variables"
+    arguments = ()
 
     def __init__(self) -> None:
         raise NotImplementedError(

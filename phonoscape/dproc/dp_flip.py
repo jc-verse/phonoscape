@@ -2,12 +2,18 @@ from collections.abc import Sequence
 from typing import Unpack
 
 from phonoscape.dproc._common import as_columns
-from phonoscape.dproc.protocol import DProcArgs, DataProcedure
+from phonoscape.dproc.protocol import DProcArgs, DataProcedure, DProcArgument
 from phonoscape.state import DatasetVariable
 
 
 class FlipDP(DataProcedure):
     name = "Flip dimensions"
+    arguments = (
+        DProcArgument("sensor", repeatable=True),
+        DProcArgument(
+            "dimension", kind="integer", default=(3,), repeatable=True, minimum=1
+        ),
+    )
 
     def __init__(self, *args: str | int | Sequence[str] | Sequence[int]) -> None:
         sensors: list[str] = []

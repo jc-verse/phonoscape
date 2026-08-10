@@ -221,7 +221,7 @@ The following optional fields may be provided for each trajectory struct:
   - **Pre-emphasis** (default: 0.98): If the **(Adaptive)** checkbox is checked, then the pre-emphasis coefficient is automatically determined by the signal (by computing the lag-1 autocorrelation). Otherwise, the specified coefficient is used (which should be between 0 and 1). Affects cursor spectrum only (TODO: this way is for MVIEW compatibility; `SPECT` uses hard-coded first-difference. I think this config should apply there too.)
   - **Subject gender** (default: `--sex` [argument](#command-line-arguments)): Affects F0 heuristics.
   - **Spectrogram** (default: wide): Acts as a multiplier for **Averaging window** (and affects `SPECT` only). **Wide** = 1, **Mid 1** = 2, **Mid 2** = 3, **Narrow** = 4. The longer the window, the better the frequency resolution but poorer the temporal resolution.
-- **Data procedures**: **Configure...** opens the ordered application DPROC list. Procedures can be appended from `dp_*.py` files, deleted, or moved up and down; they execute from top to bottom. **Clear** removes the full list. Applying either action reloads the matching variables from the original `.mat` file, invalidates the processing cache, reprocesses open variables, and rebuilds their data-dependent views. Runtime DPROC switching is a PhonoScape extension; MVIEW only accepts DPROCs during window initialization.
+- **Data procedures**: **Configure...** opens the ordered application DPROC list. Procedures can be appended from `dp_*.py` files, deleted, or moved up and down; they execute from top to bottom. When a procedure declares constructor arguments, adding it opens a form with one text input per argument and fills optional fields with their defaults. The selected procedure's arguments can be changed later with **Arguments...**. Procedures without arguments skip this dialog. **Clear** removes the full list. Applying any change reloads the matching variables from the original `.mat` file, invalidates the processing cache, reprocesses open variables, and rebuilds their data-dependent views. Runtime DPROC switching is a PhonoScape extension; MVIEW only accepts DPROCs during window initialization.
 
 ### View menu
 
@@ -447,12 +447,13 @@ A custom data procedure can be defined by creating a new class that inherits fro
 ```py
 from typing import Unpack
 
-from phonoscape.dproc.protocol import DataProcedure, DProcArgs
+from phonoscape.dproc.protocol import DataProcedure, DProcArgument, DProcArgs
 from phonoscape.state import DatasetVariable, Trajectory
 
 
 class MyExampleDP(DataProcedure):
     name = "My data procedure"
+    arguments = (DProcArgument("output_name", default="COPY"),)
 
     def __init__(self, output_name: str = "COPY") -> None:
         self.output_name = output_name
@@ -475,6 +476,8 @@ class MyExampleDP(DataProcedure):
 ```
 
 The procedure receives the current variable explicitly and may mutate existing trajectories or add/remove trajectories. `kwargs` contains the palate trace, pharynx trace, and a read-only sequence of labels. Unmodeled fields from the original MATLAB trajectory struct are available in `trajectory.metadata`. DPROCs cannot produce labels; labels are managed separately by LPROCs. Under the current loading policy, the label sequence passed to a DPROC is empty.
+
+Every `DataProcedure` subclass must declare its constructor fields in `arguments` (even if there's none, in which case declare `arguments = ()`). Use one `DProcArgument` per field, select `kind="integer"` or `kind="number"` for numeric fields, and provide `default` for optional fields. A repeatable field can declare `repeatable=True`, `minimum`, and `maximum` (the number of allowed values); tuple defaults provide its initial values. This declaration drives the data-procedure configuration form.
 
 On the command line, constructor arguments follow their procedure name. For example, this passes `"TT"`, `"TD"`, and the number `5` to the first procedure, then runs a second procedure without arguments:
 

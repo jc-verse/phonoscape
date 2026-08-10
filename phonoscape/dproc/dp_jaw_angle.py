@@ -4,12 +4,17 @@ from typing import Unpack
 import numpy as np
 
 from phonoscape.dproc._common import add_scalar, as_columns, trajectory
-from phonoscape.dproc.protocol import DProcArgs, DataProcedure
+from phonoscape.dproc.protocol import DProcArgs, DataProcedure, DProcArgument
 from phonoscape.state import DatasetVariable
 
 
 class JawAngleDP(DataProcedure):
     name = "Jaw angle"
+    arguments = (
+        DProcArgument("tmj", kind="number", repeatable=True, minimum=2, maximum=3),
+        DProcArgument("jaw_name", default="JAW"),
+        DProcArgument("output_name", default="JA"),
+    )
 
     def __init__(
         self,

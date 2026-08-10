@@ -10,12 +10,17 @@ from phonoscape.dproc._common import (
     split_names_and_numbers,
     trajectory,
 )
-from phonoscape.dproc.protocol import DProcArgs, DataProcedure
+from phonoscape.dproc.protocol import DProcArgs, DataProcedure, DProcArgument
 from phonoscape.state import DatasetVariable
 
 
 class VelDP(DataProcedure):
     name = "Trajectory velocity"
+    arguments = (
+        DProcArgument("trajectory_name", repeatable=True, minimum=1),
+        DProcArgument("scale", kind="number", omittable=True),
+        DProcArgument("filter_hz", kind="number", omittable=True),
+    )
 
     def __init__(self, *args: str | int | float) -> None:
         self.trajectory_names, numbers = split_names_and_numbers(args)

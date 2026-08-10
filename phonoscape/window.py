@@ -81,7 +81,6 @@ class VarWindow(QMainWindow):
         self.menu_bar = MenuBar(self)
         self.setMenuBar(self.menu_bar)
 
-
     def reload_after_data_procedures(
         self,
         temporal_disp_specs: list[TrajDisplay],

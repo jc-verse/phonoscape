@@ -3,12 +3,13 @@ from typing import Unpack
 import numpy as np
 
 from phonoscape.dproc._common import add_scalar, as_columns, trajectory
-from phonoscape.dproc.protocol import DProcArgs, DataProcedure
+from phonoscape.dproc.protocol import DProcArgs, DataProcedure, DProcArgument
 from phonoscape.state import DatasetVariable
 
 
 class TongVelDP(DataProcedure):
     name = "Combined tongue velocity"
+    arguments = (DProcArgument("trajectory_name", repeatable=True),)
 
     def __init__(self, *trajectory_names: str) -> None:
         self.trajectory_names = tuple(name.upper() for name in trajectory_names)

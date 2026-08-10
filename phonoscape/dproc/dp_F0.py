@@ -6,6 +6,7 @@ from phonoscape.state import DatasetVariable
 
 class F0DP(DataProcedure):
     name = "F0"
+    arguments = ()
 
     def __init__(self) -> None:
         raise NotImplementedError(

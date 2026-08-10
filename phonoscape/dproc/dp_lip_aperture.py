@@ -3,12 +3,17 @@ from typing import Unpack
 import numpy as np
 
 from phonoscape.dproc._common import add_scalar, as_columns, trajectory
-from phonoscape.dproc.protocol import DProcArgs, DataProcedure
+from phonoscape.dproc.protocol import DProcArgs, DataProcedure, DProcArgument
 from phonoscape.state import DatasetVariable
 
 
 class LipApertureDP(DataProcedure):
     name = "Lip aperture"
+    arguments = (
+        DProcArgument("upper_lip", default="UL"),
+        DProcArgument("lower_lip", default="LL"),
+        DProcArgument("output", default="LA"),
+    )
 
     def __init__(
         self, upper_lip: str = "UL", lower_lip: str = "LL", output: str = "LA"

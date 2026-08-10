@@ -8,12 +8,15 @@ from phonoscape.dproc._common import (
     resample_polyline,
     trajectory,
 )
-from phonoscape.dproc.protocol import DProcArgs, DataProcedure
+from phonoscape.dproc.protocol import DProcArgs, DataProcedure, DProcArgument
 from phonoscape.state import DatasetVariable
 
 
 class TongAreaDP(DataProcedure):
     name = "Tongue area"
+    arguments = (
+        DProcArgument("trajectory_name", default=("TR", "TB", "TT"), repeatable=True),
+    )
 
     def __init__(self, *trajectory_names: str) -> None:
         self.trajectory_names = tuple(trajectory_names) or ("TR", "TB", "TT")
