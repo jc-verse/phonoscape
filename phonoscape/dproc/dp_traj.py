@@ -2,15 +2,15 @@ from typing import Unpack
 
 import numpy as np
 
-from ._common import (
+from phonoscape.dproc._common import (
     add_scalar,
     as_columns,
     lowpass_missing,
     split_names_and_numbers,
     trajectory,
 )
-from .protocol import DProcArgs, DataProcedure
-from ..state import DatasetVariable
+from phonoscape.dproc.protocol import DProcArgs, DataProcedure
+from phonoscape.state import DatasetVariable
 
 
 class TrajDP(DataProcedure):

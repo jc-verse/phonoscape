@@ -1,7 +1,7 @@
 from typing import Unpack
 
-from .protocol import DProcArgs, DataProcedure
-from ..state import DatasetVariable
+from phonoscape.dproc.protocol import DProcArgs, DataProcedure
+from phonoscape.state import DatasetVariable
 
 
 class FALabelsDP(DataProcedure):

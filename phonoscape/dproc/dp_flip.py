@@ -1,9 +1,9 @@
 from collections.abc import Sequence
 from typing import Unpack
 
-from ._common import as_columns
-from .protocol import DProcArgs, DataProcedure
-from ..state import DatasetVariable
+from phonoscape.dproc._common import as_columns
+from phonoscape.dproc.protocol import DProcArgs, DataProcedure
+from phonoscape.state import DatasetVariable
 
 
 class FlipDP(DataProcedure):

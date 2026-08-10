@@ -4,15 +4,15 @@ import warnings
 import numpy as np
 from scipy.signal import butter, filtfilt
 
-from ._common import (
+from phonoscape.dproc._common import (
     add_scalar,
     as_columns,
     interpolate_nonfinite,
     resample_polyline,
     trajectory,
 )
-from .protocol import DProcArgs, DataProcedure
-from ..state import DatasetVariable
+from phonoscape.dproc.protocol import DProcArgs, DataProcedure
+from phonoscape.state import DatasetVariable
 
 
 class PalDistDP(DataProcedure):

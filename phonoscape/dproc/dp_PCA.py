@@ -2,9 +2,9 @@ from typing import Unpack
 
 import numpy as np
 
-from ._common import add_scalar, as_columns, trajectory
-from .protocol import DProcArgs, DataProcedure
-from ..state import DatasetVariable
+from phonoscape.dproc._common import add_scalar, as_columns, trajectory
+from phonoscape.dproc.protocol import DProcArgs, DataProcedure
+from phonoscape.state import DatasetVariable
 
 
 class PCADP(DataProcedure):

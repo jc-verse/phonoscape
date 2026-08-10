@@ -1,8 +1,8 @@
 from typing import Unpack
 
-from ._common import add_scalar, as_columns, trajectory
-from .protocol import DProcArgs, DataProcedure
-from ..state import DatasetVariable
+from phonoscape.dproc._common import add_scalar, as_columns, trajectory
+from phonoscape.dproc.protocol import DProcArgs, DataProcedure
+from phonoscape.state import DatasetVariable
 
 
 class SubtractJawDP(DataProcedure):
