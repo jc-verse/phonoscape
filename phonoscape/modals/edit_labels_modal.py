@@ -1,14 +1,15 @@
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QDialog,
+    QHeaderView,
     QHBoxLayout,
-    QLabel,
-    QListWidget,
-    QListWidgetItem,
     QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QTableWidgetSelectionRange,
     QVBoxLayout,
 )
 
@@ -16,11 +17,6 @@ if TYPE_CHECKING:
     from ..menu.label_menu import LabelMenu
 from ..state import Label
 from .label_modal import open_label_dialog
-
-
-def _format_label_row(label: Label) -> str:
-    offset_text = f"{label.offset_s * 1000:.1f}"
-    return f"{label.name:<14} {offset_text:>10}   {label.note}"
 
 
 def _move_selected_rows(
@@ -58,36 +54,23 @@ def open_edit_labels_dialog(parent: LabelMenu) -> None:
     outer_layout.setContentsMargins(12, 12, 12, 12)
     outer_layout.setSpacing(8)
 
-    header_layout = QHBoxLayout()
-    header_layout.setContentsMargins(0, 0, 0, 0)
-    header_layout.setSpacing(0)
+    label_table = QTableWidget(0, 3, dialog)
+    label_table.setHorizontalHeaderLabels(["Label", "Offset (ms)", "Note"])
+    label_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+    label_table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+    label_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+    label_table.setMinimumWidth(330)
+    label_table.setFixedHeight(200)
+    label_table.verticalHeader().setVisible(False)
 
-    label_header = QLabel("Label", dialog)
-    offset_header = QLabel("Offset (ms)", dialog)
-    note_header = QLabel("Note", dialog)
+    header = label_table.horizontalHeader()
+    header.setSectionsClickable(True)
+    header.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
+    header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+    header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+    label_table.setColumnWidth(0, 120)
 
-    label_header.setFixedWidth(120)
-    offset_header.setFixedWidth(90)
-
-    label_header.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    offset_header.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    note_header.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
-    header_layout.addWidget(label_header)
-    header_layout.addWidget(offset_header)
-    header_layout.addWidget(note_header, 1)
-
-    outer_layout.addLayout(header_layout)
-
-    label_list = QListWidget(dialog)
-    label_list.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
-    label_list.setFixedSize(330, 170)
-
-    mono_font = QFont("Menlo")
-    mono_font.setStyleHint(QFont.StyleHint.Monospace)
-    label_list.setFont(mono_font)
-
-    outer_layout.addWidget(label_list)
+    outer_layout.addWidget(label_table)
 
     buttons_layout = QHBoxLayout()
     buttons_layout.setContentsMargins(0, 0, 0, 0)
@@ -96,29 +79,42 @@ def open_edit_labels_dialog(parent: LabelMenu) -> None:
     outer_layout.addLayout(buttons_layout)
 
     def selected_rows() -> list[int]:
-        return sorted(index.row() for index in label_list.selectedIndexes())
+        return sorted(
+            index.row() for index in label_table.selectionModel().selectedRows()
+        )
 
     def refresh_labels(rows_to_select: list[int] | None = None) -> None:
-        label_list.clear()
-        for label in parent.state.labels:
-            item = QListWidgetItem(_format_label_row(label))
-            item.setData(Qt.ItemDataRole.UserRole, label)
-            label_list.addItem(item)
+        label_table.clearContents()
+        label_table.setRowCount(len(parent.state.labels))
+        for row, label in enumerate(parent.state.labels):
+            name_item = QTableWidgetItem(label.name)
+            name_item.setData(Qt.ItemDataRole.UserRole, label)
+            offset_item = QTableWidgetItem(f"{label.offset_s * 1000:.1f}")
+            offset_item.setTextAlignment(
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+            )
+            note_item = QTableWidgetItem(label.note)
+            label_table.setItem(row, 0, name_item)
+            label_table.setItem(row, 1, offset_item)
+            label_table.setItem(row, 2, note_item)
         for row in rows_to_select or []:
-            if item := label_list.item(row):
-                item.setSelected(True)
+            if 0 <= row < label_table.rowCount():
+                label_table.setRangeSelected(
+                    QTableWidgetSelectionRange(row, 0, row, 2), True
+                )
 
     refresh_labels()
 
     def on_edit() -> None:
-        if len(label_list.selectedItems()) != 1:
+        if len(selected_rows()) != 1:
             return
         selected = selected_rows()
         open_label_dialog(parent.root.temporal_view, ("edit", selected[0]))
+        header.setSortIndicatorShown(False)
         refresh_labels()
 
     def on_delete() -> None:
-        if not label_list.selectedItems():
+        if not selected_rows():
             return
         selected = selected_rows()
         result = parent.state.lproc.delete_labels(selected)
@@ -138,9 +134,17 @@ def open_edit_labels_dialog(parent: LabelMenu) -> None:
 
     def on_move(direction: int) -> None:
         selected = selected_rows()
-        apply_order(
-            _move_selected_rows(label_list.count(), selected, direction), selected
-        )
+        order = _move_selected_rows(label_table.rowCount(), selected, direction)
+        if order != list(range(len(order))):
+            header.setSortIndicatorShown(False)
+        apply_order(order, selected)
+
+    def on_header_clicked(section: int) -> None:
+        if section != 1:
+            return
+        header.setSortIndicator(1, Qt.SortOrder.AscendingOrder)
+        header.setSortIndicatorShown(True)
+        on_sort()
 
     def on_sort() -> None:
         selected = selected_rows()
@@ -160,11 +164,6 @@ def open_edit_labels_dialog(parent: LabelMenu) -> None:
     down_button = QPushButton("Move down", dialog, autoDefault=False)
     down_button.clicked.connect(lambda: on_move(1))
     buttons_layout.addWidget(down_button)
-
-    sort_button = QPushButton("Sort", dialog, autoDefault=False)
-    sort_button.setToolTip("Sort labels by offset")
-    sort_button.clicked.connect(on_sort)
-    buttons_layout.addWidget(sort_button)
 
     edit_button = QPushButton("Edit", dialog, autoDefault=False)
     edit_button.clicked.connect(on_edit)
@@ -189,14 +188,14 @@ def open_edit_labels_dialog(parent: LabelMenu) -> None:
         )
         down_button.setEnabled(
             any(
-                row + 1 < label_list.count() and row + 1 not in selected_set
+                row + 1 < label_table.rowCount() and row + 1 not in selected_set
                 for row in selected
             )
         )
-        sort_button.setEnabled(label_list.count() > 1)
 
-    label_list.itemSelectionChanged.connect(update_buttons)
-    label_list.itemDoubleClicked.connect(lambda _item: on_edit())
+    label_table.itemSelectionChanged.connect(update_buttons)
+    label_table.itemDoubleClicked.connect(lambda _item: on_edit())
+    header.sectionClicked.connect(on_header_clicked)
 
     update_buttons()
 
