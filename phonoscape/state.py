@@ -192,12 +192,21 @@ class WindowState:
     head_s: float
     tail_s: float
     play_mode: str
+    playback_traj: str | None = None
     # TODO: should this be configurable? Should this have a minimum of 1/sr?
     min_sel_dur_s: float = 0.025
 
     @property
     def selected_value(self) -> DatasetVariable:
         return self.app_config.data[self.selected_variable]
+
+    @property
+    def available_audio_trajs(self) -> list[str]:
+        return [
+            name
+            for name, trajectory in self.selected_value.trajectories.items()
+            if trajectory.kind == "audio"
+        ]
 
     def apply_label_update(self, update: LabelUpdateResult):
         for label in update.created_labels:

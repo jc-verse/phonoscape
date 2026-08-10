@@ -33,12 +33,31 @@ class PlayMenu(QMenu):
             self.mode_action_group.addAction(action)
             self.addAction(action)
 
+        if len(self.state.available_audio_trajs) < 2:
+            return
+
         self.addSeparator()
-        self.addAction(
-            "Select playback track...",
-            parent._todo("Select playback track"),
-            shortcut="Ctrl+8",
-        )
+        self.track_menu = self.addMenu("Playback track")
+        self.track_action_group = QActionGroup(self.track_menu)
+        self.track_action_group.setExclusive(True)
+
+        for track_name in self.state.available_audio_trajs:
+            action = QAction(
+                track_name,
+                self.track_menu,
+                checkable=True,
+                checked=track_name == self.state.playback_traj,
+            )
+            action.triggered.connect(
+                lambda checked=False, track_name=track_name: self._set_playback_track(
+                    track_name
+                )
+            )
+            self.track_action_group.addAction(action)
+            self.track_menu.addAction(action)
 
     def _set_play_mode(self, mode: str) -> None:
         self.state.play_mode = mode
+
+    def _set_playback_track(self, track_name: str) -> None:
+        self.state.playback_traj = track_name

@@ -14,9 +14,9 @@ modes = (
 
 
 def play(state: WindowState) -> None:
-    audio_traj = state.app_config.audio_traj
+    audio_traj = state.playback_traj
     if audio_traj is None:
-        print("No audio trajectory configured.")
+        print("No audio trajectory available for playback.")
         return
     traj = state.selected_value.trajectories[audio_traj]
     play_data = None

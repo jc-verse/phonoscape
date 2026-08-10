@@ -61,6 +61,7 @@ class VarWindow(QMainWindow):
             head_s=head_s,
             tail_s=tail_s,
             play_mode=play_modes[0],
+            playback_traj=app_config.audio_traj,
         )
         self.state.lproc = lproc_ctor(LPWindowState(self.state))
         if self.state.app_config.audio_traj:
@@ -94,6 +95,16 @@ class VarWindow(QMainWindow):
             name: trajectory.color or colors[name]
             for name, trajectory in selected_value.trajectories.items()
         }
+
+        available = self.state.available_audio_trajs
+        if self.state.playback_traj in available:
+            return
+        self.state.playback_traj = (
+            self.state.app_config.audio_traj
+            if self.state.app_config.audio_traj in available
+            else next(iter(available), None)
+        )
+
         self.state.cursor_s = min(self.state.cursor_s, selected_value.duration_s)
         self.state.tail_s = min(self.state.tail_s, selected_value.duration_s)
         self.state.head_s = min(
