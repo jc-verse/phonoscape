@@ -73,7 +73,7 @@ PhonoScape strives to be 100% MVIEW-compatible: any input that works in MVIEW, p
 
 PhonoScape is 90% complete. The outstanding items you can find as TODOs below. In order of importance:
 
-1. [External procedures](#external-procedures); currently only labeling and data procedures are supported. Within LPs only `lp_findgest` has been ported. Configuration and export are not yet supported.
+1. [External procedures](#external-procedures); labeling and data procedures are supported, while plotting procedures and procedure configuration remain incomplete.
 2. F0/Formant tracking
 3. File export (configuration, data, etc.)
 4. Dataset import: `LABELS`, `CONTOURS`, `SPREAD` fields
@@ -514,12 +514,16 @@ A labeling procedure controls all behaviors relevant to labeling, namely:
 Unlike MVIEW, the default labeling procedure is not special-cased; it is also defined in a file. The following built-in labeling procedures are provided, and can be imported directly by using `--lproc phonoscape.lproc.lp_<name>`:
 
 - `lp_default`
-- `lp_export_vals`
-- `lp_extents`
+- `lp_export_vals` (TODO)
+- `lp_extents` (TODO)
 - `lp_find_gest`
 - `lp_peaks`
 - `lp_phase_ang`
 - `lp_snap_ex`
+
+`lp_extents` and `lp_export_vals` are compatibility placeholders. The former requires procedure-owned mouse-down/drag/mouse-up callbacks, which the current label procedure protocol does not expose. The latter requires formant estimates, which are not currently implemented. Constructing either placeholder raises `NotImplementedError` with the reason.
+
+`lp_peaks` labels every similar extremum in the current selection (Shift selects maxima; an unmodified click selects minima). `lp_snap_ex` moves a new label to the nearest extremum using the same modifier convention. `lp_phase_ang` uses a Control-click to snap a new label to a velocity minimum and exports labels as phase angles relative to a cycle bracketed by matching first and last trajectory labels. These procedures use their original MVIEW defaults; procedure configuration UI is not yet available.
 
 A custom labeling procedure can be defined by creating a new class that inherits from `LabelProcedure`. The class must implement the following protocol (which, again, should be defined in a file `lp_my_example.py`):
 
@@ -576,6 +580,12 @@ class MyExampleLP(LabelProcedure):
     def edit_label(
         self, label_idx: int, **kwargs: Unpack[LabelEdit]
     ) -> LabelUpdateResult:
+        ...
+
+    def move_label(
+        self, label_idx: int, offset_s: float, context: ClickContext
+    ) -> LabelUpdateResult:
+        # Called while a label is dragged. The default delegates to edit_label.
         ...
 
     def delete_labels(self, labels: list[int]) -> LabelUpdateResult:

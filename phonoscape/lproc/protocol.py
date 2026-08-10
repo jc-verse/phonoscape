@@ -156,6 +156,12 @@ class LabelProcedure(Protocol):
         new_label = Label(**{**vars(old_label), **kwargs})
         return LabelUpdateResult(edited_labels={label_idx: new_label})
 
+    def move_label(
+        self, label_idx: int, offset_s: float, context: ClickContext
+    ) -> LabelUpdateResult:
+        """Handle an interactive label drag, including its current modifiers."""
+        return self.edit_label(label_idx, offset_s=offset_s)
+
     def delete_labels(self, labels: list[int]) -> LabelUpdateResult:
         return LabelUpdateResult(deleted_labels=labels)
 

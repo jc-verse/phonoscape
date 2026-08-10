@@ -549,7 +549,18 @@ class TemporalView(QWidget):
             label_idx = self.dragging[1]
             if self._event_is_in_cursor_axes(event):
                 self.dragging = ("label", label_idx)
-                result = self.state.lproc.edit_label(label_idx, offset_s=event.xdata)
+                idx = self.axes.index(event.inaxes)
+                result = self.state.lproc.move_label(
+                    label_idx,
+                    event.xdata,
+                    ClickContext(
+                        ax=event.inaxes,
+                        ax_index=idx,
+                        spec=self._get_temp_disp_specs()[idx],
+                        modifiers=_event_modifiers(event),
+                        button=event.button or 1,
+                    ),
+                )
                 self.state.apply_label_update(result)
                 self.update_plot(labels=result)
             else:
@@ -563,7 +574,6 @@ class TemporalView(QWidget):
             and event.inaxes is not None
             and event.xdata is not None
         ):
-            # TODO: modified click / shift-click
             idx = self.axes.index(event.inaxes)
             open_label_dialog(
                 self,
@@ -572,10 +582,22 @@ class TemporalView(QWidget):
                     ax=event.inaxes,
                     ax_index=idx,
                     spec=self._get_temp_disp_specs()[idx],
-                    modifiers=set(),
+                    modifiers=_event_modifiers(event),
                     button=3,
                 ),
             )
 
     def _on_figure_leave(self, event: LocationEvent) -> None:
         self.dragging = None
+
+
+def _event_modifiers(event: MouseEvent) -> set[str]:
+    """Normalize Matplotlib's backend-dependent modifier representation."""
+    key = event.key
+    if not key:
+        return set()
+    return {
+        "control" if part == "ctrl" else part
+        for part in str(key).lower().replace("+", " ").split()
+        if part in {"shift", "control", "ctrl", "alt", "super"}
+    }

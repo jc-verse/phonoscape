@@ -94,8 +94,15 @@ class LabelMenu(QMenu):
             return
 
         path = Path(file_name)
-        with path.open("w", encoding="utf-8", newline="\n") as f:
-            f.write(self._labels_to_mview_lab_text(labels))
+        try:
+            self.state.lproc.export_labels(labels, path)
+        except Exception as exc:
+            QMessageBox.critical(
+                self.root,
+                "Error exporting labels",
+                f"Error attempting to write {path.name}:\n{exc}",
+            )
+            return
 
         # Seems unnecessary
         # QMessageBox.information(
