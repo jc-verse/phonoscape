@@ -73,6 +73,9 @@ class FindGestLP(LabelProcedure):
         super().__init__(state)
         self.config = FindGestConfig()
 
+    def get_default_label_color(self, context):
+        return self.state.colors[context.spec.traj_name]
+
     def create_label(self, label, context=None):
         if context is None:
             return LabelUpdateResult()
@@ -119,9 +122,7 @@ class FindGestLP(LabelProcedure):
         ):
             return rendered
 
-        rendered.artists.extend(
-            plot_gesture_box(record, context, self.state.colors[context.spec.traj_name])
-        )
+        rendered.artists.extend(plot_gesture_box(record, context, label.color))
         return rendered
 
     def delete_labels(self, labels):

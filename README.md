@@ -522,7 +522,20 @@ Unlike MVIEW, the default labeling procedure is not special-cased; it is also de
 A custom labeling procedure can be defined by creating a new class that inherits from `LabelProcedure`. The class must implement the following protocol (which, again, should be defined in a file `lp_my_example.py`):
 
 ```py
-from phonoscape.lproc.protocol import LabelProcedure, RenderedLabel, LabelUpdateResult
+from pathlib import Path
+from typing import Unpack
+
+from phonoscape.lproc.protocol import (
+    ClickContext,
+    LabelEdit,
+    LabelPlotContext,
+    LabelProcedure,
+    LabelUpdateResult,
+    LPWindowState,
+    RenderedLabel,
+)
+from phonoscape.state import Color, Label
+
 
 class MyExampleLP(LabelProcedure):
     # Displayed in the "Labeling behavior menu".
@@ -546,9 +559,16 @@ class MyExampleLP(LabelProcedure):
         rendered.artists.append(text_artist)
         return rendered
 
+    def get_default_label_color(self, context: ClickContext) -> Color | None:
+        # Called before the right-click label dialog opens. Returning None
+        # uses the core default (red).
+        return self.state.colors[context.spec.traj_name]
+
     def create_label(
         self, label: Label, context: ClickContext | None = None
     ) -> LabelUpdateResult:
+        # For a right-click, label.color is the color the user ultimately
+        # selected in the dialog, which may differ from the default above.
         ...
 
     def edit_label(
@@ -570,6 +590,8 @@ class MyExampleLP(LabelProcedure):
 ```
 
 Most of these methods provide sensible default implementations, so you only need to override the ones that are relevant to your procedure. See the built-in labeling procedures for examples.
+
+For a right-click, the core calls `get_default_label_color(context)` before showing the label dialog. The method can use that particular click's trajectory, axes, modifiers, or other context to propose a color. Returning `None` uses the core default, red. After the user accepts the dialog, the core calls `create_label(label, context)` with the same click context; `label.color` contains the user's final choice, not necessarily the proposed default. A procedure that creates multiple labels or additional plot artists should propagate this final color to all of them. Ordinary **Make label** actions do not have a `ClickContext` and use the core default.
 
 ## Loading/saving configuration
 

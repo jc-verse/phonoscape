@@ -7,7 +7,7 @@ import re
 from matplotlib.artist import Artist
 from matplotlib.axes import Axes
 
-from ..state import Label, WindowState, TrajDisplay
+from ..state import Color, Label, WindowState, TrajDisplay
 
 
 class LPWindowState:
@@ -82,7 +82,7 @@ class LabelEdit(TypedDict, total=False):
     name: str
     offset_s: float
     note: str
-    color: str
+    color: Color
     lproc_data: Any
 
 
@@ -140,6 +140,9 @@ class LabelProcedure(Protocol):
 
     def plot_label(self, label: Label, context: LabelPlotContext) -> RenderedLabel:
         return context.plot_default(label)
+
+    def get_default_label_color(self, context: ClickContext) -> Color | None:
+        return None
 
     def create_label(
         self, label: Label, context: ClickContext | None = None
