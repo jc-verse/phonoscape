@@ -75,13 +75,26 @@ def open_label_dialog(
     outer_layout.addLayout(main_layout)
 
     def on_ok() -> None:
+        name = name_entry.text().strip()
+        if not name:
+            QMessageBox.critical(dialog, "Invalid name", "Name cannot be empty.")
+            return
+
         try:
             offset_ms = float(offset_ms_entry.text())
         except ValueError:
             QMessageBox.critical(dialog, "Invalid offset", "Offset must be a number.")
             return
 
-        name = name_entry.text().strip()
+        duration_ms = parent.state.selected_value.duration_s * 1000.0
+        if not 0.0 <= offset_ms <= duration_ms:
+            QMessageBox.critical(
+                dialog,
+                "Invalid offset",
+                f"Offset must be between 0 and {duration_ms:.1f} ms.",
+            )
+            return
+
         note = note_entry.text().strip()
 
         if action[0] == "create":

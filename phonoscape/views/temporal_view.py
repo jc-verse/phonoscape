@@ -416,6 +416,10 @@ class TemporalView(QWidget):
         ):
             self.canvas.draw_idle()
 
+    def reorder_rendered_labels(self, order: list[int]) -> None:
+        for rendered_labels in self.rendered_labels:
+            rendered_labels[:] = [rendered_labels[idx] for idx in order]
+
     def _get_temp_disp_specs(self):
         framing_traj_name = self.state.app_config.framing_traj
         framing_traj = self.state.selected_value.trajectories[framing_traj_name]

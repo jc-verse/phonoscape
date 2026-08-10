@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
@@ -23,13 +23,36 @@ def _format_label_row(label: Label) -> str:
     return f"{label.name:<14} {offset_text:>10}   {label.note}"
 
 
+def _move_selected_rows(
+    row_count: int, selected_rows: list[int], direction: int
+) -> list[int]:
+    """Return a permutation that moves each selected block by one row."""
+    order = list(range(row_count))
+    selected = sorted(set(selected_rows))
+    blocks: list[tuple[int, int]] = []
+    for row in selected:
+        if not blocks or row > blocks[-1][1] + 1:
+            blocks.append((row, row))
+        else:
+            blocks[-1] = (blocks[-1][0], row)
+
+    if direction < 0:
+        for start, end in blocks:
+            if start > 0:
+                order[start - 1 : end + 1] = order[start : end + 1] + [order[start - 1]]
+    else:
+        for start, end in reversed(blocks):
+            if end + 1 < row_count:
+                order[start : end + 2] = [order[end + 1]] + order[start : end + 1]
+
+    return order
+
+
 def open_edit_labels_dialog(parent: LabelMenu) -> None:
     dialog = QDialog(parent.root)
     dialog.setWindowTitle("Edit labels")
     dialog.setModal(True)
     dialog.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint, False)
-
-    labels = parent.state.labels
 
     outer_layout = QVBoxLayout(dialog)
     outer_layout.setContentsMargins(12, 12, 12, 12)
@@ -64,11 +87,6 @@ def open_edit_labels_dialog(parent: LabelMenu) -> None:
     mono_font.setStyleHint(QFont.StyleHint.Monospace)
     label_list.setFont(mono_font)
 
-    for label in labels:
-        item = QListWidgetItem(_format_label_row(label))
-        item.setData(Qt.ItemDataRole.UserRole, label)
-        label_list.addItem(item)
-
     outer_layout.addWidget(label_list)
 
     buttons_layout = QHBoxLayout()
@@ -77,33 +95,77 @@ def open_edit_labels_dialog(parent: LabelMenu) -> None:
     buttons_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
     outer_layout.addLayout(buttons_layout)
 
-    def refresh_labels() -> None:
+    def selected_rows() -> list[int]:
+        return sorted(index.row() for index in label_list.selectedIndexes())
+
+    def refresh_labels(rows_to_select: list[int] | None = None) -> None:
         label_list.clear()
         for label in parent.state.labels:
             item = QListWidgetItem(_format_label_row(label))
             item.setData(Qt.ItemDataRole.UserRole, label)
             label_list.addItem(item)
+        for row in rows_to_select or []:
+            if item := label_list.item(row):
+                item.setSelected(True)
+
+    refresh_labels()
 
     def on_edit() -> None:
         if len(label_list.selectedItems()) != 1:
             return
-        selected = [index.row() for index in label_list.selectedIndexes()]
+        selected = selected_rows()
         open_label_dialog(parent.root.temporal_view, ("edit", selected[0]))
         refresh_labels()
 
     def on_delete() -> None:
         if not label_list.selectedItems():
             return
-        selected = [index.row() for index in label_list.selectedIndexes()]
+        selected = selected_rows()
         result = parent.state.lproc.delete_labels(selected)
         parent.state.apply_label_update(result)
         parent.root.temporal_view.update_plot(labels=result)
         refresh_labels()
 
+    def apply_order(order: list[int], old_selected: list[int]) -> None:
+        if order == list(range(len(order))):
+            return
+        parent.state.labels[:] = [parent.state.labels[idx] for idx in order]
+        parent.root.temporal_view.reorder_rendered_labels(order)
+        selected = set(old_selected)
+        refresh_labels(
+            [row for row, old_row in enumerate(order) if old_row in selected]
+        )
+
+    def on_move(direction: int) -> None:
+        selected = selected_rows()
+        apply_order(
+            _move_selected_rows(label_list.count(), selected, direction), selected
+        )
+
+    def on_sort() -> None:
+        selected = selected_rows()
+        order = sorted(
+            range(len(parent.state.labels)),
+            key=lambda idx: parent.state.labels[idx].offset_s,
+        )
+        apply_order(order, selected)
+
     def on_close() -> None:
         dialog.accept()
 
-    # TODO: reorder labels
+    up_button = QPushButton("Move up", dialog, autoDefault=False)
+    up_button.clicked.connect(lambda: on_move(-1))
+    buttons_layout.addWidget(up_button)
+
+    down_button = QPushButton("Move down", dialog, autoDefault=False)
+    down_button.clicked.connect(lambda: on_move(1))
+    buttons_layout.addWidget(down_button)
+
+    sort_button = QPushButton("Sort", dialog, autoDefault=False)
+    sort_button.setToolTip("Sort labels by offset")
+    sort_button.clicked.connect(on_sort)
+    buttons_layout.addWidget(sort_button)
+
     edit_button = QPushButton("Edit", dialog, autoDefault=False)
     edit_button.clicked.connect(on_edit)
     buttons_layout.addWidget(edit_button)
@@ -117,9 +179,21 @@ def open_edit_labels_dialog(parent: LabelMenu) -> None:
     buttons_layout.addWidget(close_button)
 
     def update_buttons() -> None:
-        n_selected = len(label_list.selectedItems())
+        selected = selected_rows()
+        selected_set = set(selected)
+        n_selected = len(selected)
         edit_button.setEnabled(n_selected == 1)
         delete_button.setEnabled(n_selected > 0)
+        up_button.setEnabled(
+            any(row > 0 and row - 1 not in selected_set for row in selected)
+        )
+        down_button.setEnabled(
+            any(
+                row + 1 < label_list.count() and row + 1 not in selected_set
+                for row in selected
+            )
+        )
+        sort_button.setEnabled(label_list.count() > 1)
 
     label_list.itemSelectionChanged.connect(update_buttons)
     label_list.itemDoubleClicked.connect(lambda _item: on_edit())
