@@ -1,6 +1,5 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
-from enum import Enum, auto
 from functools import wraps
 from typing import Protocol, Any, Literal, TypedDict, Unpack, TypeAlias, Self
 
@@ -84,7 +83,7 @@ class DataProcedure(Protocol):
             original_init(self, *args, **kwargs)
             self.constructor_arguments = tuple(args)
 
-        cls.__init__ = record_arguments  # pyright: ignore[reportAssignmentType]
+        cls.__init__ = record_arguments
 
     def __init__(self, *args: Any) -> None:
         """

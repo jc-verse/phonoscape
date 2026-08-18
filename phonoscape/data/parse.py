@@ -46,7 +46,7 @@ class CmdArgs(TypedDict, total=False):
     spect_lim: float | None
     lproc: type[LabelProcedure] | None
     dproc: Sequence[DataProcedure] | None
-    pproc: type[PlottingProcedure] | None
+    pproc: Sequence[PlottingProcedure] | None
 
 
 def get_optional(arr: np.ndarray, name: str) -> np.ndarray | list[None]:
@@ -266,6 +266,7 @@ def normalize_args(
     data: dict[str, DatasetVariable],
     other_data: dict[str, Any],
     dimensions: Literal[2, 3],
+    dprocs: tuple[DataProcedure, ...],
 ):
     first_variable_name, first_variable = next(iter(data.items()))
 
@@ -349,7 +350,6 @@ def normalize_args(
             pharynx_trace = pharynx_trace[:, :dimensions]
         del other_data[pharynx_variable]
 
-    dprocs = tuple(args.get("dproc") or ())
     dproc_processed_variables = reset_data_procedures(
         data,
         dprocs,

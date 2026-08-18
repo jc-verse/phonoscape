@@ -118,7 +118,7 @@ You can run `python -m phonoscape --help` to see the full list of command-line a
   - `--spect-lim HZ` (MVIEW `SPECLIM`): frequency upper limit (Hz) for spectrogram display. This affects the visualization of the spectrograms but does not affect the underlying spectral analysis. Default is the Nyquist frequency.
   - `--lproc PROC` (MVIEW `LPROC`): specifies the label procedure to use. If unspecified, then the default label procedure `phonoscape.lproc.lp_default` is used. If specified, it must be either a Python module specifier (qualified name based on `sys.path`) or a path (ending in `.py`, resolved relative to CWD) to a module starting with `lp_`. See [labeling procedures](#labeling-procedures) for more details.
   - `--dproc PROC [ARG ...]` (MVIEW `DPROC`): specifies a data procedure and optional positional arguments. Its handling is like `--lproc`, except the module must start with `dp_`, and there is no default. Arguments that parse as finite integers or floating-point numbers are passed as numbers; all others, including `nan` and infinities, are passed as strings. Repeat the option to run multiple procedures in order. See [data procedures](#data-procedures) for more details.
-  - `--pproc PROC` (MVIEW `PPROC`): specifies the plotting procedure to use. Its handling is like `--lproc`, except the module must start with `pp_`, and there is no default. See [plotting procedures](#plotting-procedures) for more details.
+  - `--pproc PROC [ARG ...]` (MVIEW `PPROC`): specifies a plotting procedure and optional positional constructor arguments. Its handling is like `--dproc`, except the module must start with `pp_`. See [plotting procedures](#plotting-procedures) for more details.
 
 Note that the framing and audio trajectory discovery is slightly different from MVIEW's; for one, we never special-case the very first trajectory, other than as a default. If you specify another trajectory to use, the first track is just like any other one for audio playback, framing, etc.
 
@@ -656,12 +656,13 @@ phonoscape(
 )
 ```
 
-The only difference is procedure loading. The programmatic API accepts a `LabelProcedure` constructor and already-instantiated `DataProcedure` and `PlottingProcedure` objects. String procedure specifiers are CLI-only. For example:
+The only difference is procedure loading. The programmatic API accepts a `LabelProcedure` constructor and already-instantiated `DataProcedure` and `PlottingProcedure` objects. String procedure specifiers are CLI-only. Plotting procedures remember their positional constructor arguments so PhonoScape can create a fresh equivalent instance for each subsequently opened variable window. For example:
 
 ```py
 from phonoscape import phonoscape
 from phonoscape.dproc.dp_formants import FormantsDP
 from phonoscape.lproc.lp_find_gest import FindGestLP
+from pp_my_plot import MyPlotPP
 
 phonoscape(
     "./test_data/S02_data.mat",
@@ -670,6 +671,7 @@ phonoscape(
     temporal_display=["AUDIO_SPECT", "TDx", "vTDx", "TDz", "vTDz"],
     dproc=[FormantsDP()],
     lproc=FindGestLP,
+    pproc=[MyPlotPP("TT", "Y")],
 )
 ```
 

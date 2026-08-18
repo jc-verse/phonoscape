@@ -180,7 +180,7 @@ class WindowState:
     custom: dict[str, tuple[str, Any]]
     labels: list[Label]
     lproc: LabelProcedure
-    pproc: PlottingProcedure | None
+    pprocs: tuple[PlottingProcedure, ...]
     selected_variable: str
     temporal_disp_specs: list[TrajDisplay]
     # Actually used (with defaults/customization/inheritance)

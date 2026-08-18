@@ -4,7 +4,11 @@ from typing import Unpack
 from PySide6.QtWidgets import QApplication
 import matplotlib.pyplot as plt
 
-from .data.parse import load_variables, normalize_args, CmdArgs
+from .data.parse import (
+    load_variables,
+    normalize_args,
+    CmdArgs,
+)
 from .window import VarWindow, WindowManager
 from .lproc.lp_default import DefaultLP
 
@@ -20,8 +24,12 @@ def phonoscape(file: str, variables: str = "*", **kwargs: Unpack[CmdArgs]) -> No
     if not data:
         raise ValueError(f"No matching variables found for pattern {variables!r}")
 
+    lproc_ctor = kwargs.get("lproc") or DefaultLP
+    dprocs = tuple(kwargs.get("dproc") or ())
+    pprocs = tuple(kwargs.get("pproc") or ())
+
     app_config, temporal_disp_specs, colors = normalize_args(
-        path, variables, kwargs, data, other_data, dimensions
+        path, variables, kwargs, data, other_data, dimensions, dprocs
     )
 
     selected_variable = next(iter(data.keys()))
@@ -52,15 +60,13 @@ def phonoscape(file: str, variables: str = "*", **kwargs: Unpack[CmdArgs]) -> No
     if app is None:
         app = QApplication(sys.argv)
 
-    lproc_ctor = kwargs.get("lproc") or DefaultLP
-    pproc_ctor = kwargs.get("pproc")
-    window_manager = WindowManager(lproc_ctor=lproc_ctor, pproc_ctor=pproc_ctor)
+    window_manager = WindowManager(lproc_ctor=lproc_ctor)
     window = VarWindow(
         window_manager=window_manager,
         selected_variable=selected_variable,
         temporal_disp_specs=temporal_disp_specs,
         lproc_ctor=lproc_ctor,
-        pproc_ctor=pproc_ctor,
+        pprocs=pprocs,
         colors=colors,
         app_config=app_config,
         view=kwargs.get("view") or (0, -90, 0),

@@ -17,7 +17,7 @@ def get_version() -> str:
         return "unknown"
 
 
-def parse_dproc_arg(value: str) -> str | int | float:
+def parse_proc_arg(value: str) -> str | int | float:
     try:
         return int(value)
     except ValueError:
@@ -38,9 +38,9 @@ def load_lproc_ctor(procedure_name: str) -> type[LabelProcedure]:
     return ctor
 
 
-def load_pproc_ctor(procedure_name: str) -> type[PlottingProcedure]:
+def instantiate_pproc(procedure_name: str, *args: Any) -> PlottingProcedure:
     ctor: type[PlottingProcedure] = import_proc_ctor(procedure_name, "pp")
-    return ctor
+    return ctor(*args)
 
 
 def main():
@@ -182,8 +182,10 @@ def main():
     parser.add_argument(
         "--pproc",
         type=str,
-        metavar="PROC",
-        help="Plotting procedure to use (default: none).",
+        nargs="+",
+        action="append",
+        metavar=("PROC", "ARG"),
+        help="Plotting procedure and constructor arguments. Repeat the option to use multiple procedures (default: none).",
     )
 
     parser.add_argument(
@@ -218,13 +220,21 @@ def main():
             if args.dproc is None
             else [
                 instantiate_dproc(
-                    procedure_and_args[0],
-                    *map(parse_dproc_arg, procedure_and_args[1:]),
+                    procedure_name, *(parse_proc_arg(arg) for arg in args)
                 )
-                for procedure_and_args in args.dproc
+                for procedure_name, *args in args.dproc
             ]
         ),
-        pproc=None if args.pproc is None else load_pproc_ctor(args.pproc),
+        pproc=(
+            None
+            if args.pproc is None
+            else [
+                instantiate_pproc(
+                    procedure_name, *(parse_proc_arg(arg) for arg in args)
+                )
+                for procedure_name, *args in args.pproc
+            ]
+        ),
     )
 
 

@@ -35,7 +35,7 @@ class VarWindow(QMainWindow):
         selected_variable: str,
         temporal_disp_specs: list[TrajDisplay],
         lproc_ctor: type[LabelProcedure],
-        pproc_ctor: type[PlottingProcedure] | None,
+        pprocs: tuple[PlottingProcedure, ...],
         colors: dict[str, Color],
         app_config: AppConfig,
         view: tuple[float, float, float],
@@ -52,7 +52,7 @@ class VarWindow(QMainWindow):
             custom=custom,
             labels=[],
             lproc=None,  # initialized with the completed state below # pyright: ignore[reportArgumentType]
-            pproc=None if pproc_ctor is None else pproc_ctor(),
+            pprocs=pprocs,
             selected_variable=selected_variable,
             temporal_disp_specs=temporal_disp_specs,
             colors=colors,
@@ -302,11 +302,9 @@ class WindowManager:
     def __init__(
         self,
         lproc_ctor: type[LabelProcedure],
-        pproc_ctor: type[PlottingProcedure] | None,
     ):
         self.windows: dict[str, VarWindow] = {}
         self.lproc_ctor = lproc_ctor
-        self.pproc_ctor = pproc_ctor
 
     def open_window(self, name: str, parent_window: VarWindow) -> None:
         if name in self.windows:
@@ -341,7 +339,10 @@ class WindowManager:
                 for k, v in parent_window.state.colors.items()
             },
             lproc_ctor=type(parent_window.state.lproc),
-            pproc_ctor=self.pproc_ctor,
+            pprocs=tuple(
+                type(procedure)(*procedure.constructor_arguments)
+                for procedure in parent_window.state.pprocs
+            ),
             app_config=parent_window.state.app_config,
             view=parent_window.state.view,
             head_s=new_head,
