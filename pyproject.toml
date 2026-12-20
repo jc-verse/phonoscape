@@ -3,6 +3,8 @@ name = "phonoscape"
 description = "Visualize acoustics & articulatory data."
 version = "0.1.8"
 readme = "README.md"
+license = "LicenseRef-MITNC-1.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.14"
 dependencies = [
     "amfm-decompy>=1.0.12.2",
